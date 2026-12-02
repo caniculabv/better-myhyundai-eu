@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:centerX="0.5"
+        android:centerY="0.5"
+        android:centerColor="@color/car_shadow_mid"
+        android:endColor="@color/car_shadow_edge"
+        android:gradientRadius="130dp"
+        android:startColor="@color/car_shadow_center"
+        android:type="radial" />
+</shape>

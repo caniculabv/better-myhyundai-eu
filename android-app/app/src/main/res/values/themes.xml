@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.BetterMyHyundai" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/navy_canvas</item>
+        <item name="android:statusBarColor">@color/navy_canvas</item>
+        <item name="android:navigationBarColor">@color/navy_canvas</item>
+        <item name="colorPrimary">@color/sky_cyan</item>
+        <item name="colorSurface">@color/surface_card</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+    </style>
+</resources>

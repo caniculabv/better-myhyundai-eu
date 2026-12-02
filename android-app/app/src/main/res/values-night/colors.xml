@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark Mode: True AMOLED Black -->
+    <color name="oled_black">#000000</color>
+    <color name="navy_canvas">#000000</color>
+    <color name="navy_spotlight">#101720</color>
+    <color name="surface_card">#0D1015</color>
+    <color name="surface_elevated">#161B23</color>
+    <color name="navy_card_border">#1E242E</color>
+    <color name="steel_active_fill">#162E47</color>
+    <color name="steel_active_border">#5694D1</color>
+    <color name="unlocked_fill">#2A2011</color>
+
+    <color name="text_primary">#F4F7FA</color>
+    <color name="text_secondary">#8E9AAB</color>
+    <color name="text_utility">#E6EEF7</color>
+    <color name="text_badge">#9AB0C6</color>
+
+    <color name="accent_blue">#5694D1</color>
+    <color name="sky_cyan">#74C0FC</color>
+    <color name="status_locked">#74C0FC</color>
+    <color name="status_unlocked">#F5A623</color>
+    <color name="status_danger">#EF4444</color>
+
+    <!-- Discrete ground shadow under car photo -->
+    <color name="car_shadow_center">#D9000000</color>
+    <color name="car_shadow_mid">#66000000</color>
+    <color name="car_shadow_edge">#00000000</color>
+    <color name="map_scrim_mid">#D90D1015</color>
+
+    <!-- Adaptive Icon AMOLED Dark Background -->
+    <color name="icon_bg_center">#101720</color>
+    <color name="icon_bg_mid">#05070A</color>
+    <color name="icon_bg_edge">#000000</color>
+</resources>

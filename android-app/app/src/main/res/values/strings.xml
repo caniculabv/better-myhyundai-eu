@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Better Hyundai</string>
+    <string name="title_oauth_webview">Hyundai EU Sign-In</string>
+    <string name="widget_description">Tucson NX4 cached lock, fuel/range, 12V status with Sync and Lock shortcuts.</string>
+    <string name="slim_widget_description">Ultra-compact 4x1 Tucson control bar (Lock, Unlock, Flash, Sync Cache).</string>
+    <string name="shortcut_lock_short">Lock Tucson</string>
+    <string name="shortcut_lock_long">Lock Tucson Doors</string>
+    <string name="shortcut_unlock_short">Unlock Tucson</string>
+    <string name="shortcut_unlock_long">Unlock Tucson (Biometric)</string>
+    <string name="shortcut_lights_short">Flash Hazards</string>
+    <string name="shortcut_lights_long">Flash Tucson Hazard Lights</string>
+</resources>

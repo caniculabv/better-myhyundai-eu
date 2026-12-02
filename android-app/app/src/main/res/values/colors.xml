@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light Mode: Lighter White / Pastel Beige -->
+    <color name="oled_black">#F8F5EE</color>
+    <color name="navy_canvas">#F8F5EE</color>
+    <color name="navy_spotlight">#FFFFFF</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="surface_elevated">#EFEAE0</color>
+    <color name="navy_card_border">#E5DFD3</color>
+    <color name="steel_active_fill">#E3EFFA</color>
+    <color name="steel_active_border">#2B6CB0</color>
+    <color name="unlocked_fill">#FDF3E3</color>
+
+    <color name="text_primary">#181A1F</color>
+    <color name="text_secondary">#6B665C</color>
+    <color name="text_utility">#262A30</color>
+    <color name="text_badge">#59544B</color>
+
+    <color name="accent_blue">#2B6CB0</color>
+    <color name="sky_cyan">#1E60A3</color>
+    <color name="status_locked">#1E60A3</color>
+    <color name="status_unlocked">#D97706</color>
+    <color name="status_danger">#DC2626</color>
+
+    <!-- Discrete ground shadow under car photo -->
+    <color name="car_shadow_center">#3D28231B</color>
+    <color name="car_shadow_mid">#1628231B</color>
+    <color name="car_shadow_edge">#0028231B</color>
+    <color name="map_scrim_mid">#99FFFFFF</color>
+
+    <!-- Adaptive Icon Light Background -->
+    <color name="icon_bg_center">#FFFFFF</color>
+    <color name="icon_bg_mid">#F6F2EA</color>
+    <color name="icon_bg_edge">#ECE6DA</color>
+</resources>

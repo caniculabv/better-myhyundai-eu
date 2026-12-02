@@ -1,0 +1,13 @@
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+keystore.properties
+local.properties
+*token*.json
+.gradle/
+**/build/
+.idea/
+.DS_Store
+*.iml

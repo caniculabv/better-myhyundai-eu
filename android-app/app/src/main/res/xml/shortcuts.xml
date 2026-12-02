@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_lock"
+        android:shortcutId="lock_tucson"
+        android:shortcutLongLabel="@string/shortcut_lock_long"
+        android:shortcutShortLabel="@string/shortcut_lock_short">
+        <intent
+            android:action="com.custom.hyundai.action.SHORTCUT_LOCK"
+            android:targetClass="com.custom.hyundai.ui.TileBiometricTrampolineActivity"
+            android:targetPackage="com.custom.hyundai" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_unlock"
+        android:shortcutId="unlock_tucson"
+        android:shortcutLongLabel="@string/shortcut_unlock_long"
+        android:shortcutShortLabel="@string/shortcut_unlock_short">
+        <intent
+            android:action="com.custom.hyundai.action.SHORTCUT_UNLOCK"
+            android:targetClass="com.custom.hyundai.ui.TileBiometricTrampolineActivity"
+            android:targetPackage="com.custom.hyundai" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_lights"
+        android:shortcutId="flash_hazards"
+        android:shortcutLongLabel="@string/shortcut_lights_long"
+        android:shortcutShortLabel="@string/shortcut_lights_short">
+        <intent
+            android:action="com.custom.hyundai.action.SHORTCUT_LIGHTS"
+            android:targetClass="com.custom.hyundai.ui.TileBiometricTrampolineActivity"
+            android:targetPackage="com.custom.hyundai" />
+    </shortcut>
+</shortcuts>

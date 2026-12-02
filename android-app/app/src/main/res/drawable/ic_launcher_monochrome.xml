@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Minimalist Option 4 SUV side-profile roofline + beltline + horizon bar -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M24.5,55.5 L25.2,49.8 L30.2,46.0 L28.4,44.8 C36.5,43.0 46.8,43.0 54.0,44.2 C58.5,45.0 62.6,47.8 66.2,50.5 L72.8,51.2 C77.6,51.7 80.5,52.8 81.8,54.6 L82.6,57.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.9" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M26.5,49.2 C38.5,48.6 54.5,49.2 66.8,50.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.5" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26.0,63.2 L82.0,63.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.5" />
+</vector>
