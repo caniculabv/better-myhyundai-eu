@@ -880,4 +880,68 @@ class DirectEuApiClientTest {
         assertEquals("EUR.18.43.67.013.631.0", info?.mapVersion)
         assertTrue(info?.otaAvailable == true)
     }
+
+    @Test
+    fun `GspaCipher matches Python reference X-Stamp output and dispatches window-curtain`() = runTest {
+        val paramsFile = listOf(
+            java.io.File("src/main/assets/hyundai_cipher_params.json"),
+            java.io.File("app/src/main/assets/hyundai_cipher_params.json"),
+        ).first { it.exists() }
+        val cipher = paramsFile.inputStream().use {
+            com.custom.hyundai.data.auth.GspaCipher.fromStream(it)
+        }
+
+        val encHex = cipher.encryptBlock("0123456789abcdef".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        assertEquals("072936739c809aa3f9e2a9a7fb5fdb05", encHex)
+        assertEquals(
+            "EB47Evu8RDZXdERcUJBq+NUMbyPpgaTZoB3wtxm40HOBeg==",
+            cipher.computeXStamp(tsid = "TESTTSID123456", epochSeconds = 1700000000L, userId = "user-123"),
+        )
+
+        credentialStore.setVehicleId("veh-nx4")
+        credentialStore.setCcuCcs2Support(2)
+        val bodies = mutableListOf<String>()
+        var capturedStamp: String? = null
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.path == "/gspa/v1/remote/vehicles/veh-nx4/window-curtain") {
+                    capturedStamp = request.getHeader("X-Stamp")
+                    bodies += request.body.readUtf8()
+                    return MockResponse().setResponseCode(202)
+                        .setBody("""{"metaInfo":{"retCode":"S","resCode":"202-000"},"data":{"SID":"sid-win-1"}}""")
+                }
+                if (request.path == "/gspa/v1/status/vehicles/veh-nx4/update-status") {
+                    return MockResponse().setResponseCode(202)
+                        .setBody("""{"metaInfo":{"retCode":"S","resCode":"202-000"},"data":{"pollingState":"SUCCESS"}}""")
+                }
+                return MockResponse().setResponseCode(404)
+            }
+        }
+
+        val baseUrl = server.url("").toString().trimEnd('/')
+        val oauth = EuOAuthManager(credentialStore, OkHttpClient(), baseUrl, baseUrl, baseUrl, fixedClock)
+        val client = DirectEuApiClient(
+            credentialStore = credentialStore,
+            oAuthManager = oauth,
+            snapshotCache = snapshotCache,
+            rateLimitGuard = rateLimitGuard,
+            httpClient = OkHttpClient(),
+            spaBaseUrl = baseUrl,
+            cciBaseUrl = baseUrl,
+            gspaBaseUrl = baseUrl,
+            gspaCipherProvider = { cipher },
+            clock = fixedClock,
+        )
+
+        val actionId = client.controlWindows("ctrl-gspa-1", WindowAction.VENT)
+        assertEquals("gspa:sid-win-1", actionId)
+        assertNotNull(capturedStamp)
+        val ventBody = JSONObject(bodies.single())
+        assertEquals("vent", ventBody.getString("command"))
+        assertEquals("L", ventBody.getString("drvSeatLoc"))
+        assertEquals(2, ventBody.getInt("drvSeatWindow"))
+        assertEquals(2, ventBody.getInt("psgSeatWindow"))
+        assertEquals(CommandPollResult.SUCCESS, client.pollCommandStatus(actionId))
+    }
 }

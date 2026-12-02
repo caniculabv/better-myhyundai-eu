@@ -4,6 +4,7 @@ import android.util.Log
 import com.custom.hyundai.BuildConfig
 import com.custom.hyundai.data.auth.CredentialStore
 import com.custom.hyundai.data.auth.EuOAuthManager
+import com.custom.hyundai.data.auth.GspaCipher
 import com.custom.hyundai.data.auth.StampGenerator
 import com.custom.hyundai.data.local.SnapshotCache
 import com.custom.hyundai.domain.ApiResponseException
@@ -54,6 +55,8 @@ class DirectEuApiClient(
     private val clock: Clock = Clock.systemUTC(),
     private val telemetryParser: TelemetryParser = TelemetryParser(rateLimitGuard, clock),
     private val ccs2WakePollDelayMs: Long = 20_000L,
+    private val gspaBaseUrl: String = DEFAULT_GSPA_HOST,
+    private val gspaCipherProvider: (() -> GspaCipher?)? = null,
 ) : TelematicsRepository {
 
     private val jsonMediaType = "application/json;charset=UTF-8".toMediaType()
@@ -360,7 +363,40 @@ class DirectEuApiClient(
         action: WindowAction,
         vehicleId: String?,
     ): String = withContext(Dispatchers.IO) {
+        val targetId = resolveVehicleId(vehicleId)
+        val ccs2Support = credentialStore.getCcuCcs2Support()
         val level = if (action == WindowAction.VENT) 2 else 0
+
+        val cipher = gspaCipherProvider?.invoke()
+        if (cipher != null) {
+            val gspaCommand = if (action == WindowAction.VENT) "vent" else "window-close"
+            val gspaPayload = JSONObject()
+                .put("command", gspaCommand)
+                .put("drvSeatWindow", level)
+                .put("psgSeatWindow", level)
+                .put("rlSeatWindow", level)
+                .put("rrSeatWindow", level)
+                .put("rlSeatWindowCurtain", JSONObject.NULL)
+                .put("rrSeatWindowCurtain", JSONObject.NULL)
+                .put("drvSeatLoc", "L")
+                .toString()
+
+            val gspaRoot = executeGspaRequest(
+                cipher = cipher,
+                method = "POST",
+                path = "/gspa/v1/remote/vehicles/$targetId/window-curtain",
+                ccs2Support = if (ccs2Support > 0) ccs2Support else 1,
+                jsonBody = gspaPayload,
+                controlToken = controlToken,
+            )
+            val dataObj = gspaRoot.optJSONObject("data") ?: JSONObject()
+            val sid = dataObj.optCleanString("SID")
+                ?: dataObj.optCleanString("svcSID")
+                ?: gspaRoot.optCleanString("SID")
+                ?: ""
+            return@withContext "gspa:$sid"
+        }
+
         val legacyState = if (action == WindowAction.CLOSE) "close" else "open"
         val ccs2Payload = JSONObject()
             .put("frontLeft", level)
@@ -595,6 +631,31 @@ class DirectEuApiClient(
     ): CommandPollResult = withContext(Dispatchers.IO) {
         val targetId = resolveVehicleId(vehicleId)
         val ccs2Support = credentialStore.getCcuCcs2Support()
+
+        if (actionId.startsWith("gspa:")) {
+            if (actionId == "gspa:") return@withContext CommandPollResult.SUCCESS
+            val cipher = gspaCipherProvider?.invoke() ?: return@withContext CommandPollResult.PENDING
+            val root = runCatching {
+                executeGspaRequest(
+                    cipher = cipher,
+                    method = "GET",
+                    path = "/gspa/v1/status/vehicles/$targetId/update-status",
+                    ccs2Support = if (ccs2Support > 0) ccs2Support else 1,
+                    jsonBody = null,
+                    controlToken = null,
+                )
+            }.getOrNull() ?: return@withContext CommandPollResult.PENDING
+            val metaRet = root.optJSONObject("metaInfo")?.optCleanString("retCode")
+            if (metaRet != "S") return@withContext CommandPollResult.PENDING
+            val state = root.optJSONObject("data")?.optCleanString("pollingState").orEmpty()
+            return@withContext when (state.uppercase()) {
+                "SUCCESS" -> CommandPollResult.SUCCESS
+                "FAILURE", "FAILED" -> CommandPollResult.FAILED
+                "TIMEOUT" -> CommandPollResult.TIMEOUT
+                else -> CommandPollResult.PENDING
+            }
+        }
+
         val root = executeSpaGet(
             path = "/api/v1/spa/notifications/$targetId/records",
             ccs2Support = ccs2Support,
@@ -1134,8 +1195,131 @@ class DirectEuApiClient(
             lower.contains("ice vehicle")
     }
 
+    private suspend fun executeGspaRequest(
+        cipher: GspaCipher,
+        method: String,
+        path: String,
+        ccs2Support: Int,
+        jsonBody: String? = null,
+        controlToken: String? = null,
+    ): JSONObject {
+        var token = oAuthManager.getValidAccessToken()
+        val deviceId = oAuthManager.registerDeviceIfNeeded()
+
+        for (attempt in 0..1) {
+            val cleanControlToken = controlToken?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanAccessToken = token.removePrefix("Bearer ").trim()
+            val authHeaderValue = if (cleanControlToken != null) {
+                "Bearer $cleanControlToken"
+            } else {
+                "Bearer $cleanAccessToken"
+            }
+            val userId = GspaCipher.extractJwtClaim(cleanAccessToken, "uid")
+                ?: GspaCipher.extractJwtClaim(credentialStore.getTokens().idToken, "sub")
+                ?: ""
+            val now = clock.instant()
+            val tsid = GspaCipher.createTsid(deviceId.replace("-", ""), nowMs = now.toEpochMilli())
+            val xStamp = cipher.computeXStamp(
+                tsid = tsid,
+                epochSeconds = now.epochSecond,
+                userId = userId,
+            )
+
+            val reqBuilder = Request.Builder()
+                .url("$gspaBaseUrl$path")
+                .header("Authorization", authHeaderValue)
+                .header("ccsp-service-id", StampGenerator.HYUNDAI_CCSP_SERVICE_ID)
+                .header("ccsp-application-id", StampGenerator.HYUNDAI_CCSP_SERVICE_ID)
+                .header("ccsp-device-id", deviceId)
+                .header("X-Device-Id", deviceId)
+                .header("Ccuccs2protocolsupport", ccs2Support.toString())
+                .header("client-id", StampGenerator.ONEAPP_CLIENT_ID)
+                .header("client-name", StampGenerator.ONEAPP_CLIENT_NAME)
+                .header("client-version", StampGenerator.ONEAPP_CLIENT_VERSION)
+                .header("client-os-code", "AOS")
+                .header("client-os-version", StampGenerator.ONEAPP_OS_VERSION)
+                .header("Language", "en")
+                .header("X-Stamp", xStamp)
+                .header("X-Request-Id", tsid)
+                .header("Content-Type", "application/json")
+                .header("User-Agent", StampGenerator.ONEAPP_USER_AGENT)
+            if (cleanControlToken != null) {
+                reqBuilder.header("AuthorizationCCSP", "Bearer $cleanControlToken")
+            }
+
+            when (method) {
+                "GET" -> reqBuilder.get()
+                "POST" -> reqBuilder.post((jsonBody ?: "{}").toRequestBody("application/json; charset=utf-8".toMediaType()))
+                else -> error("Unsupported GSPA method: $method")
+            }
+
+            try {
+                return httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    handleGspaResponse(resp.code, raw)
+                }
+            } catch (_: AuthenticationException) {
+                if (attempt == 1 || cleanControlToken != null) {
+                    throw AuthenticationException("GSPA session or control token rejected (HTTP 401).")
+                }
+                token = oAuthManager.getValidAccessToken(forceRefresh = true, failedToken = token)
+            } catch (timeout: SocketTimeoutException) {
+                throw VehicleDeepSleepException("Vehicle in Deep Sleep or request timed out (${timeout.message}).")
+            } catch (timeout: InterruptedIOException) {
+                throw VehicleDeepSleepException("Vehicle in Deep Sleep or request timed out (${timeout.message}).")
+            }
+        }
+        throw ApiResponseException("Unexpected GSPA request retry termination.")
+    }
+
+    private fun handleGspaResponse(httpCode: Int, rawBody: String): JSONObject {
+        if (httpCode == 401) {
+            throw AuthenticationException("Hyundai EU GSPA returned HTTP 401.")
+        }
+        if (httpCode == 429) {
+            throw RateLimitExceededException("Hyundai EU GSPA rate limit reached (HTTP 429).", resCode = "429")
+        }
+        val json = runCatching { JSONObject(rawBody) }.getOrNull()
+        val meta = json?.optJSONObject("metaInfo")
+        val retCode = meta?.optCleanString("retCode") ?: json?.optCleanString("retCode")
+        val resCode = meta?.optCleanString("resCode") ?: json?.optCleanString("resCode")
+        val resMsg = meta?.optCleanString("resMsg") ?: json?.optCleanString("resMsg").orEmpty()
+
+        if (resCode == "401-001") {
+            throw AuthenticationException("GSPA access token invalid (401-001).")
+        }
+        if (resCode == "408-000" || httpCode == 408 || httpCode == 504) {
+            throw VehicleDeepSleepException("Vehicle in Deep Sleep or GSPA request timeout ($resCode).")
+        }
+        if (resCode == "429-003" || resCode == "429-004") {
+            throw RateLimitExceededException("Hyundai EU GSPA limit reached ($resCode).", resCode = resCode)
+        }
+        if (httpCode == 404 || resCode?.startsWith("404") == true || isEntitlementRejection(resMsg)) {
+            throw SubscriptionEntitlementException(
+                message = resMsg.ifBlank { "Remote window control unsupported on GSPA ($resCode)" },
+                resCode = resCode ?: httpCode.toString(),
+            )
+        }
+        if (httpCode !in 200..299 || json == null) {
+            throw ApiResponseException(
+                message = "Hyundai EU GSPA error: HTTP $httpCode ${resCode ?: ""}".trim(),
+                httpCode = httpCode,
+                resCode = resCode,
+            )
+        }
+        if (retCode == "F") {
+            throw ApiResponseException(
+                message = resMsg.ifBlank { "GSPA request failed ($resCode)" },
+                httpCode = httpCode,
+                resCode = resCode,
+            )
+        }
+        return json
+    }
+
     companion object {
         private const val TAG = "DirectEuApiClient"
+        const val DEFAULT_GSPA_HOST = "https://gspa-ccs-eu.hyundai.com"
         private val ENTITLEMENT_RES_CODES = setOf("4005", "402-002", "403-001", "403-002", "5031")
     }
 }

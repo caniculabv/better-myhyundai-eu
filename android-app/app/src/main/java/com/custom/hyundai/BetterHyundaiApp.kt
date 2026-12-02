@@ -8,6 +8,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.custom.hyundai.data.auth.CredentialStore
 import com.custom.hyundai.data.auth.EuOAuthManager
+import com.custom.hyundai.data.auth.GspaCipher
 import com.custom.hyundai.data.local.SnapshotCache
 import com.custom.hyundai.data.remote.DirectEuApiClient
 import com.custom.hyundai.data.remote.RedactingLoggingInterceptor
@@ -81,6 +82,12 @@ class BetterHyundaiApp : Application() {
             .build()
     }
 
+    private val hyundaiCipher: GspaCipher? by lazy {
+        runCatching {
+            assets.open("hyundai_cipher_params.json").use(GspaCipher::fromStream)
+        }.getOrNull()
+    }
+
     val telematicsRepository: TelematicsRepository by lazy {
         DirectEuApiClient(
             credentialStore = credentialStore,
@@ -88,6 +95,7 @@ class BetterHyundaiApp : Application() {
             snapshotCache = snapshotCache,
             rateLimitGuard = rateLimitGuard,
             httpClient = telematicsHttpClient,
+            gspaCipherProvider = { hyundaiCipher },
         )
     }
 
