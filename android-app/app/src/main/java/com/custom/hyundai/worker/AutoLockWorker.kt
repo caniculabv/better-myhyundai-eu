@@ -1,6 +1,13 @@
 package com.custom.hyundai.worker
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.custom.hyundai.BetterHyundaiApp
@@ -27,10 +34,27 @@ class AutoLockWorker(
             return Result.success()
         }
 
+        val store = CredentialAutoLockStore(app.credentialStore)
+        val btManager = app.getSystemService(BluetoothManager::class.java)
+        val btAdapter = btManager?.adapter
+        if (isTargetCarStillConnected(app, btManager, store.getTargetBtAddress())) {
+            store.setCarBluetoothConnected(true)
+            return Result.success()
+        }
+
         val executor = AutoLockExecutor(
-            store = CredentialAutoLockStore(app.credentialStore),
+            store = store,
             repository = app.telematicsRepository,
             notifyLocked = { title, message ->
+                NotificationHelper.showAlert(
+                    context = app,
+                    notificationId = NotificationHelper.NOTIF_ID_COMMAND,
+                    title = title,
+                    message = message,
+                )
+            },
+            isBluetoothEnabled = { btAdapter?.isEnabled != false },
+            notifySkippedOpen = { title, message ->
                 NotificationHelper.showAlert(
                     context = app,
                     notificationId = NotificationHelper.NOTIF_ID_COMMAND,
@@ -52,6 +76,29 @@ class AutoLockWorker(
         }.getOrElse {
             if (runAttemptCount >= MAX_RETRY_ATTEMPTS) Result.failure() else Result.retry()
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun isTargetCarStillConnected(
+        context: Context,
+        btManager: BluetoothManager?,
+        targetAddress: String?,
+    ): Boolean {
+        if (targetAddress.isNullOrBlank() || btManager == null) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return runCatching {
+            val gattConnected = btManager.getConnectedDevices(BluetoothProfile.GATT)
+                .any { it.address.equals(targetAddress, ignoreCase = true) }
+            if (gattConnected) return@runCatching true
+            val bonded = btManager.adapter?.bondedDevices.orEmpty()
+                .firstOrNull { it.address.equals(targetAddress, ignoreCase = true) }
+            bonded != null && (bonded.javaClass.getMethod("isConnected").invoke(bonded) as? Boolean == true)
+        }.getOrDefault(false)
     }
 
     companion object {

@@ -1,7 +1,9 @@
 package com.custom.hyundai.receiver
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -29,15 +31,29 @@ class AutoLockReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
+        val app = context.applicationContext as? BetterHyundaiApp ?: return
+        val store = CredentialAutoLockStore(app.credentialStore)
+        val workManager = WorkManager.getInstance(app)
+
+        if (action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+            val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+            if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) {
+                store.setCarBluetoothConnected(false)
+                workManager.cancelUniqueWork(WORK_NAME_BT_AUTOLOCK)
+            }
+            return
+        }
+
         if (action != BluetoothDevice.ACTION_ACL_CONNECTED &&
             action != BluetoothDevice.ACTION_ACL_DISCONNECTED
         ) {
             return
         }
 
-        val app = context.applicationContext as? BetterHyundaiApp ?: return
-        val store = CredentialAutoLockStore(app.credentialStore)
         if (!store.isAutoLockEnabled() || !store.hasCredentialsAndPin()) {
+            return
+        }
+        if (store.getTargetBtAddress().isNullOrBlank() && store.getTargetBtName().isNullOrBlank()) {
             return
         }
 
@@ -55,7 +71,6 @@ class AutoLockReceiver : BroadcastReceiver() {
             return
         }
 
-        val workManager = WorkManager.getInstance(app)
         when (action) {
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
                 store.setCarBluetoothConnected(true)
@@ -64,6 +79,11 @@ class AutoLockReceiver : BroadcastReceiver() {
 
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                 store.setCarBluetoothConnected(false)
+                val btAdapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+                if (btAdapter != null && !btAdapter.isEnabled) {
+                    workManager.cancelUniqueWork(WORK_NAME_BT_AUTOLOCK)
+                    return
+                }
                 val delaySeconds = store.getAutoLockDelaySeconds().toLong()
                 val maxAgeMs = maxOf(
                     AutoLockExecutor.DEFAULT_MAX_AGE_MS,

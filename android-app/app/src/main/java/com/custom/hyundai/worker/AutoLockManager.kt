@@ -36,7 +36,10 @@ class CredentialAutoLockStore(
 enum class AutoLockOutcome {
     LOCKED_AND_NOTIFIED,
     SKIPPED_DISABLED_OR_UNCONFIGURED,
+    SKIPPED_BT_DISABLED,
     SKIPPED_RECONNECTED,
+    SKIPPED_ENGINE_RUNNING,
+    SKIPPED_DOOR_OPEN,
     SKIPPED_ALREADY_LOCKED,
     SKIPPED_STALE_RETRY,
     LOCK_FAILED,
@@ -51,12 +54,13 @@ object AutoLockMatcher {
         deviceAddress: String?,
         deviceName: String?,
     ): Boolean {
-        val targetAddr = store.getTargetBtAddress()
-        val targetName = store.getTargetBtName()
-        if (!targetAddr.isNullOrBlank() && !deviceAddress.isNullOrBlank()) {
-            return targetAddr.equals(deviceAddress.trim(), ignoreCase = true)
+        val targetAddr = store.getTargetBtAddress()?.trim()?.takeIf { it.isNotEmpty() }
+        val targetName = store.getTargetBtName()?.trim()?.takeIf { it.isNotEmpty() }
+        if (targetAddr != null) {
+            return !deviceAddress.isNullOrBlank() &&
+                targetAddr.equals(deviceAddress.trim(), ignoreCase = true)
         }
-        return !targetName.isNullOrBlank() &&
+        return targetName != null &&
             !deviceName.isNullOrBlank() &&
             targetName.equals(deviceName.trim(), ignoreCase = true)
     }
@@ -69,6 +73,8 @@ class AutoLockExecutor(
     private val pollIntervalMs: Long = 3_000L,
     private val maxPollAttempts: Int = 25,
     private val nowEpochMs: () -> Long = { System.currentTimeMillis() },
+    private val isBluetoothEnabled: () -> Boolean = { true },
+    private val notifySkippedOpen: ((title: String, message: String) -> Unit)? = null,
 ) {
     suspend fun executeIfStillDisconnectedAndUnlocked(
         disconnectedAtEpochMs: Long? = null,
@@ -83,6 +89,12 @@ class AutoLockExecutor(
         if (!store.isAutoLockEnabled() || !store.hasCredentialsAndPin()) {
             return AutoLockOutcome.SKIPPED_DISABLED_OR_UNCONFIGURED
         }
+        if (store.getTargetBtAddress().isNullOrBlank() && store.getTargetBtName().isNullOrBlank()) {
+            return AutoLockOutcome.SKIPPED_DISABLED_OR_UNCONFIGURED
+        }
+        if (!isBluetoothEnabled()) {
+            return AutoLockOutcome.SKIPPED_BT_DISABLED
+        }
         if (store.isCarBluetoothConnected()) {
             return AutoLockOutcome.SKIPPED_RECONNECTED
         }
@@ -92,12 +104,29 @@ class AutoLockExecutor(
         if (store.isCarBluetoothConnected()) {
             return AutoLockOutcome.SKIPPED_RECONNECTED
         }
+        if (snapshot.powertrain.engineRunning == true) {
+            return AutoLockOutcome.SKIPPED_ENGINE_RUNNING
+        }
+        val doors = snapshot.doors
+        if (doors.frontLeftOpen == true || doors.frontRightOpen == true ||
+            doors.rearLeftOpen == true || doors.rearRightOpen == true ||
+            doors.trunkOpen == true || doors.hoodOpen == true
+        ) {
+            notifySkippedOpen?.invoke(
+                "Tucson Door or Trunk Open",
+                "Walk-away Auto-Lock skipped because a door, trunk, or hood is open.",
+            )
+            return AutoLockOutcome.SKIPPED_DOOR_OPEN
+        }
         if (snapshot.doors.locked != false) {
             return AutoLockOutcome.SKIPPED_ALREADY_LOCKED
         }
 
         val pin = store.getPin() ?: return AutoLockOutcome.SKIPPED_DISABLED_OR_UNCONFIGURED
         val control = repository.verifyPin(pin)
+        if (store.isCarBluetoothConnected()) {
+            return AutoLockOutcome.SKIPPED_RECONNECTED
+        }
         val actionId = repository.lockDoors(control.controlToken)
 
         for (attempt in 1..maxPollAttempts) {

@@ -46,7 +46,11 @@ class AutoLockWorkerTest {
         override fun getAutoLockDelaySeconds() = delaySec
     }
 
-    private class FakeAutoLockRepo(var locked: Boolean?) : TelematicsRepository {
+    private class FakeAutoLockRepo(
+        var locked: Boolean?,
+        var doorsOverride: DoorsStatus? = null,
+        var engineRunning: Boolean? = null,
+    ) : TelematicsRepository {
         var cachedCalls = 0
         var verifyPinCalls = 0
         var lockCalls = 0
@@ -60,9 +64,12 @@ class AutoLockWorkerTest {
                 lastUpdatedAt = "2026-12-01T21:00:00Z",
                 fetchedAt = "2026-12-01T21:00:05Z",
                 isCached = true,
-                doors = DoorsStatus(locked = locked),
+                doors = doorsOverride ?: DoorsStatus(locked = locked),
                 windows = WindowsStatus(),
-                powertrain = PowertrainStatus(fuelLevelPercent = 70.0),
+                powertrain = PowertrainStatus(
+                    fuelLevelPercent = 70.0,
+                    engineRunning = engineRunning,
+                ),
                 battery12V = Battery12VStatus(socPercent = 82),
                 tires = TiresStatus(),
                 climate = ClimateStatus(),
@@ -190,6 +197,109 @@ class AutoLockWorkerTest {
         )
 
         assertEquals(AutoLockOutcome.SKIPPED_STALE_RETRY, outcome)
+        assertEquals(0, repo.cachedCalls)
+        assertEquals(0, repo.lockCalls)
+        assertEquals(0, alerts.size)
+    }
+
+    @Test
+    fun `disconnecting Bluetooth headphones does not match paired car`() {
+        val store = FakeAutoLockStore(addr = "AA:BB:CC:DD:EE:FF", btName = "TUCSON")
+        assertFalse(
+            AutoLockMatcher.matchesPairedCar(
+                store = store,
+                deviceAddress = "11:22:33:44:55:66",
+                deviceName = "Sony WH-1000XM5",
+            ),
+        )
+        // Even if headphones somehow had the same name, MAC address must match when targetAddr is configured
+        assertFalse(
+            AutoLockMatcher.matchesPairedCar(
+                store = store,
+                deviceAddress = "11:22:33:44:55:66",
+                deviceName = "TUCSON",
+            ),
+        )
+    }
+
+    @Test
+    fun `AutoLock skips when phone Bluetooth adapter is turned off`() = runTest {
+        val store = FakeAutoLockStore(enabled = true, connected = false)
+        val repo = FakeAutoLockRepo(locked = false)
+        val alerts = mutableListOf<Pair<String, String>>()
+
+        val outcome = AutoLockExecutor(
+            store = store,
+            repository = repo,
+            notifyLocked = { t, m -> alerts += t to m },
+            pollIntervalMs = 0L,
+            isBluetoothEnabled = { false },
+        ).executeIfStillDisconnectedAndUnlocked()
+
+        assertEquals(AutoLockOutcome.SKIPPED_BT_DISABLED, outcome)
+        assertEquals(0, repo.cachedCalls)
+        assertEquals(0, repo.lockCalls)
+        assertEquals(0, alerts.size)
+    }
+
+    @Test
+    fun `AutoLock skips when engine is still running`() = runTest {
+        val store = FakeAutoLockStore(enabled = true, connected = false)
+        val repo = FakeAutoLockRepo(locked = false, engineRunning = true)
+        val alerts = mutableListOf<Pair<String, String>>()
+
+        val outcome = AutoLockExecutor(
+            store = store,
+            repository = repo,
+            notifyLocked = { t, m -> alerts += t to m },
+            pollIntervalMs = 0L,
+        ).executeIfStillDisconnectedAndUnlocked()
+
+        assertEquals(AutoLockOutcome.SKIPPED_ENGINE_RUNNING, outcome)
+        assertEquals(1, repo.cachedCalls)
+        assertEquals(0, repo.lockCalls)
+        assertEquals(0, alerts.size)
+    }
+
+    @Test
+    fun `AutoLock skips and warns when a door, trunk, or hood is open`() = runTest {
+        val store = FakeAutoLockStore(enabled = true, connected = false)
+        val repo = FakeAutoLockRepo(
+            locked = false,
+            doorsOverride = DoorsStatus(locked = false, trunkOpen = true),
+        )
+        val lockAlerts = mutableListOf<Pair<String, String>>()
+        val openAlerts = mutableListOf<Pair<String, String>>()
+
+        val outcome = AutoLockExecutor(
+            store = store,
+            repository = repo,
+            notifyLocked = { t, m -> lockAlerts += t to m },
+            pollIntervalMs = 0L,
+            notifySkippedOpen = { t, m -> openAlerts += t to m },
+        ).executeIfStillDisconnectedAndUnlocked()
+
+        assertEquals(AutoLockOutcome.SKIPPED_DOOR_OPEN, outcome)
+        assertEquals(1, repo.cachedCalls)
+        assertEquals(0, repo.lockCalls)
+        assertEquals(0, lockAlerts.size)
+        assertEquals(1, openAlerts.size)
+    }
+
+    @Test
+    fun `AutoLock skips when target car Bluetooth MAC and name are unconfigured`() = runTest {
+        val store = FakeAutoLockStore(enabled = true, addr = null, btName = null, connected = false)
+        val repo = FakeAutoLockRepo(locked = false)
+        val alerts = mutableListOf<Pair<String, String>>()
+
+        val outcome = AutoLockExecutor(
+            store = store,
+            repository = repo,
+            notifyLocked = { t, m -> alerts += t to m },
+            pollIntervalMs = 0L,
+        ).executeIfStillDisconnectedAndUnlocked()
+
+        assertEquals(AutoLockOutcome.SKIPPED_DISABLED_OR_UNCONFIGURED, outcome)
         assertEquals(0, repo.cachedCalls)
         assertEquals(0, repo.lockCalls)
         assertEquals(0, alerts.size)
