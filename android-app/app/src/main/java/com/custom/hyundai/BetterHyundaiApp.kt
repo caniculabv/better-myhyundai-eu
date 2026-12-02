@@ -174,6 +174,7 @@ class BetterHyundaiApp : Application() {
                         VehicleCommand.HAZARD_LIGHTS -> "Tucson Hazard Lights Flashed"
                         VehicleCommand.HORN_LIGHTS -> "Tucson Horn & Lights Triggered"
                         VehicleCommand.CLOSE_WINDOWS, VehicleCommand.WINDOWS_UP -> "Tucson Windows Closed"
+                        VehicleCommand.OPEN_WINDOWS -> "Tucson Windows Opened"
                         VehicleCommand.VENT_WINDOWS, VehicleCommand.WINDOWS_DOWN -> "Tucson Windows Vented"
                         else -> "${command.label} Confirmed"
                     }

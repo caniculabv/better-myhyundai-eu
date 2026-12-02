@@ -22,6 +22,7 @@ enum class VehicleCommand(val label: String) {
     HAZARD_LIGHTS("Hazard Lights"),
     HORN_LIGHTS("Horn & lights"),
     VENT_WINDOWS("Vent Windows"),
+    OPEN_WINDOWS("Open Windows"),
     CLOSE_WINDOWS("Close Windows"),
     WINDOWS_UP("Windows Up"),
     WINDOWS_DOWN("Windows Down"),
@@ -154,6 +155,8 @@ class CommandStateMachine(
                 VehicleCommand.HORN_LIGHTS -> repository.flashHornAndLights(controlToken, vehicleId)
                 VehicleCommand.VENT_WINDOWS, VehicleCommand.WINDOWS_DOWN ->
                     repository.controlWindows(controlToken, WindowAction.VENT, vehicleId)
+                VehicleCommand.OPEN_WINDOWS ->
+                    repository.controlWindows(controlToken, WindowAction.OPEN, vehicleId)
                 VehicleCommand.CLOSE_WINDOWS, VehicleCommand.WINDOWS_UP ->
                     repository.controlWindows(controlToken, WindowAction.CLOSE, vehicleId)
                 VehicleCommand.FORCE_REFRESH -> error("Unreachable")
@@ -216,7 +219,7 @@ class CommandStateMachine(
                     it.frontLeftOpen == false && it.frontRightOpen == false &&
                         it.rearLeftOpen == false && it.rearRightOpen == false
                 } == true
-                VehicleCommand.VENT_WINDOWS, VehicleCommand.WINDOWS_DOWN -> cachedAfterPoll?.windows?.let {
+                VehicleCommand.VENT_WINDOWS, VehicleCommand.OPEN_WINDOWS, VehicleCommand.WINDOWS_DOWN -> cachedAfterPoll?.windows?.let {
                     it.frontLeftOpen == true || it.frontRightOpen == true ||
                         it.rearLeftOpen == true || it.rearRightOpen == true
                 } == true

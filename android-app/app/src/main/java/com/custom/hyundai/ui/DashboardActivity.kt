@@ -222,13 +222,17 @@ class DashboardActivity : AppCompatActivity() {
             binding.heroOverlayView.animateFlashLights()
             submitVehicleCommand(VehicleCommand.HAZARD_LIGHTS)
         }
-        binding.cardActionWindowsUp.setOnClickListener {
+        binding.cardActionWindowsVent.setOnClickListener {
+            binding.heroOverlayView.animateWindowsVent()
+            submitVehicleCommand(VehicleCommand.VENT_WINDOWS)
+        }
+        binding.cardActionWindowsOpen.setOnClickListener {
+            binding.heroOverlayView.animateWindowsRoll(down = true)
+            submitVehicleCommand(VehicleCommand.OPEN_WINDOWS)
+        }
+        binding.cardActionWindowsClose.setOnClickListener {
             binding.heroOverlayView.animateWindowsRoll(down = false)
             submitVehicleCommand(VehicleCommand.CLOSE_WINDOWS)
-        }
-        binding.cardActionWindowsDown.setOnClickListener {
-            binding.heroOverlayView.animateWindowsRoll(down = true)
-            submitVehicleCommand(VehicleCommand.VENT_WINDOWS)
         }
         binding.cardDriverBadge.setOnClickListener {
             settingsLauncher.launch(Intent(this, SettingsActivity::class.java))
@@ -278,8 +282,9 @@ class DashboardActivity : AppCompatActivity() {
             binding.cardWakeRefresh,
             binding.cardActionHornLights,
             binding.cardActionFlashLights,
-            binding.cardActionWindowsUp,
-            binding.cardActionWindowsDown,
+            binding.cardActionWindowsVent,
+            binding.cardActionWindowsOpen,
+            binding.cardActionWindowsClose,
             binding.tvHealthBadge,
             binding.tvOdometerSummary,
             binding.cardStatusPill,
@@ -517,10 +522,12 @@ class DashboardActivity : AppCompatActivity() {
         binding.cardActionHornLights.alpha = alpha
         binding.cardActionFlashLights.isEnabled = enabled
         binding.cardActionFlashLights.alpha = alpha
-        binding.cardActionWindowsUp.isEnabled = enabled
-        binding.cardActionWindowsUp.alpha = alpha
-        binding.cardActionWindowsDown.isEnabled = enabled
-        binding.cardActionWindowsDown.alpha = alpha
+        binding.cardActionWindowsVent.isEnabled = enabled
+        binding.cardActionWindowsVent.alpha = alpha
+        binding.cardActionWindowsOpen.isEnabled = enabled
+        binding.cardActionWindowsOpen.alpha = alpha
+        binding.cardActionWindowsClose.isEnabled = enabled
+        binding.cardActionWindowsClose.alpha = alpha
         binding.btnDefrost.isEnabled = enabled
         binding.btnSyncCached.isEnabled = enabled
     }

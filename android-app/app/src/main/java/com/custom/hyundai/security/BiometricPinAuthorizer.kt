@@ -51,7 +51,7 @@ class BiometricPinAuthorizer(
             forceBiometric || credentialStore.isBiometricRequiredForClimate()
         VehicleCommand.HAZARD_LIGHTS, VehicleCommand.HORN_LIGHTS, VehicleCommand.CLOSE_WINDOWS, VehicleCommand.WINDOWS_UP ->
             forceBiometric || credentialStore.isBiometricRequiredForLock()
-        VehicleCommand.VENT_WINDOWS, VehicleCommand.WINDOWS_DOWN ->
+        VehicleCommand.VENT_WINDOWS, VehicleCommand.OPEN_WINDOWS, VehicleCommand.WINDOWS_DOWN ->
             forceBiometric || credentialStore.isBiometricRequiredForUnlock()
         VehicleCommand.FORCE_REFRESH -> false
     }

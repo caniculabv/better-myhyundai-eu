@@ -23,6 +23,7 @@ data class VehicleSnapshot(
 
 enum class WindowAction {
     VENT,
+    OPEN,
     CLOSE,
 }
 

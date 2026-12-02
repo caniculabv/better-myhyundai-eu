@@ -433,7 +433,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 2-Column Window Vent / Close Row (matching 48dp height) -->
+            <!-- 3-Column Window Vent / Open / Close Row (matching 48dp height) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -441,10 +441,10 @@
                 android:orientation="horizontal">
 
                 <LinearLayout
-                    android:id="@+id/cardActionWindowsDown"
+                    android:id="@+id/cardActionWindowsVent"
                     android:layout_width="0dp"
                     android:layout_height="48dp"
-                    android:layout_marginEnd="5dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_navy_card"
                     android:clickable="true"
@@ -452,31 +452,31 @@
                     android:foreground="@drawable/bg_ripple_card_overlay"
                     android:gravity="center"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="10dp">
+                    android:paddingHorizontal="8dp">
 
                     <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:contentDescription="Vent windows"
                         android:src="@drawable/ic_window_down" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
+                        android:layout_marginStart="6dp"
                         android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
                         android:maxLines="1"
-                        android:text="Vent windows"
+                        android:text="Vent"
                         android:textColor="@color/text_utility"
                         android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
-                    android:id="@+id/cardActionWindowsUp"
+                    android:id="@+id/cardActionWindowsOpen"
                     android:layout_width="0dp"
                     android:layout_height="48dp"
-                    android:layout_marginStart="5dp"
+                    android:layout_marginHorizontal="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_navy_card"
                     android:clickable="true"
@@ -484,22 +484,54 @@
                     android:foreground="@drawable/bg_ripple_card_overlay"
                     android:gravity="center"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="10dp">
+                    android:paddingHorizontal="8dp">
 
                     <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:contentDescription="Open windows"
+                        android:src="@drawable/ic_window_down" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
+                        android:text="Open"
+                        android:textColor="@color/text_utility"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/cardActionWindowsClose"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_navy_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="@drawable/bg_ripple_card_overlay"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="8dp">
+
+                    <ImageView
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:contentDescription="Close windows"
                         android:src="@drawable/ic_window_up" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
+                        android:layout_marginStart="6dp"
                         android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
                         android:maxLines="1"
-                        android:text="Close windows"
+                        android:text="Close"
                         android:textColor="@color/text_utility"
                         android:textSize="14sp" />
                 </LinearLayout>

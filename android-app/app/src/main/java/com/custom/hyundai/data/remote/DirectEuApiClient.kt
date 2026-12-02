@@ -365,11 +365,19 @@ class DirectEuApiClient(
     ): String = withContext(Dispatchers.IO) {
         val targetId = resolveVehicleId(vehicleId)
         val ccs2Support = credentialStore.getCcuCcs2Support()
-        val level = if (action == WindowAction.VENT) 2 else 0
+        val level = when (action) {
+            WindowAction.CLOSE -> 0
+            WindowAction.OPEN -> 1
+            WindowAction.VENT -> 2
+        }
 
         val cipher = gspaCipherProvider?.invoke()
         if (cipher != null) {
-            val gspaCommand = if (action == WindowAction.VENT) "vent" else "window-close"
+            val gspaCommand = when (action) {
+                WindowAction.CLOSE -> "window-close"
+                WindowAction.OPEN -> "window-open"
+                WindowAction.VENT -> "vent"
+            }
             val gspaPayload = JSONObject()
                 .put("command", gspaCommand)
                 .put("drvSeatWindow", level)

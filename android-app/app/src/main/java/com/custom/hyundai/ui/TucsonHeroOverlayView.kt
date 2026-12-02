@@ -75,18 +75,25 @@ class TucsonHeroOverlayView @JvmOverloads constructor(
     }
 
     fun animateWindowsRoll(down: Boolean) {
+        animateWindowsTo(targetFraction = if (down) 1f else 0f, sheenOnClose = !down)
+    }
+
+    fun animateWindowsVent() {
+        animateWindowsTo(targetFraction = 0.28f, sheenOnClose = false)
+    }
+
+    private fun animateWindowsTo(targetFraction: Float, sheenOnClose: Boolean) {
         if (!overlayEnabled) return
         windowAnimator?.cancel()
         sheenAnimator?.cancel()
 
         val startVal = when {
-            down && windowOpenFraction > 0.85f -> 0.15f
-            !down && windowOpenFraction < 0.15f -> 0.45f
+            targetFraction > 0.5f && windowOpenFraction > 0.85f -> 0.15f
+            targetFraction == 0f && windowOpenFraction < 0.15f -> 0.45f
             else -> windowOpenFraction
         }
-        val endVal = if (down) 1f else 0f
 
-        windowAnimator = ValueAnimator.ofFloat(startVal, endVal).apply {
+        windowAnimator = ValueAnimator.ofFloat(startVal, targetFraction).apply {
             duration = 900L
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener { anim ->
@@ -96,7 +103,7 @@ class TucsonHeroOverlayView @JvmOverloads constructor(
             start()
         }
 
-        if (!down) {
+        if (sheenOnClose) {
             sheenAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
                 startDelay = 520L
                 duration = 500L
@@ -188,27 +195,28 @@ class TucsonHeroOverlayView @JvmOverloads constructor(
     private fun mapY(ny: Float): Float = drawRect.top + ny * drawRect.height()
 
     private fun buildWindowPaths() {
+        // Facelifted 2024-2026 Tucson NX4 (1080x598) front-left & rear-left window bounds
         frontWindowPath.reset()
-        frontWindowPath.moveTo(mapX(0.580f), mapY(0.278f))
-        frontWindowPath.lineTo(mapX(0.600f), mapY(0.165f))
-        frontWindowPath.lineTo(mapX(0.646f), mapY(0.064f))
-        frontWindowPath.lineTo(mapX(0.718f), mapY(0.056f))
-        frontWindowPath.lineTo(mapX(0.734f), mapY(0.268f))
+        frontWindowPath.moveTo(mapX(0.700f), mapY(0.252f))
+        frontWindowPath.lineTo(mapX(0.728f), mapY(0.132f))
+        frontWindowPath.lineTo(mapX(0.755f), mapY(0.068f))
+        frontWindowPath.lineTo(mapX(0.778f), mapY(0.068f))
+        frontWindowPath.lineTo(mapX(0.808f), mapY(0.250f))
         frontWindowPath.close()
 
         rearWindowPath.reset()
-        rearWindowPath.moveTo(mapX(0.749f), mapY(0.064f))
-        rearWindowPath.lineTo(mapX(0.822f), mapY(0.084f))
-        rearWindowPath.lineTo(mapX(0.868f), mapY(0.148f))
-        rearWindowPath.lineTo(mapX(0.866f), mapY(0.242f))
-        rearWindowPath.lineTo(mapX(0.753f), mapY(0.265f))
+        rearWindowPath.moveTo(mapX(0.790f), mapY(0.072f))
+        rearWindowPath.lineTo(mapX(0.855f), mapY(0.105f))
+        rearWindowPath.lineTo(mapX(0.892f), mapY(0.155f))
+        rearWindowPath.lineTo(mapX(0.896f), mapY(0.242f))
+        rearWindowPath.lineTo(mapX(0.818f), mapY(0.248f))
         rearWindowPath.close()
     }
 
     private fun drawWindowOpening(canvas: Canvas) {
         buildWindowPaths()
-        drawSingleWindowRoll(canvas, frontWindowPath, topNy = 0.056f, bottomNy = 0.278f)
-        drawSingleWindowRoll(canvas, rearWindowPath, topNy = 0.064f, bottomNy = 0.265f)
+        drawSingleWindowRoll(canvas, frontWindowPath, topNy = 0.068f, bottomNy = 0.252f)
+        drawSingleWindowRoll(canvas, rearWindowPath, topNy = 0.072f, bottomNy = 0.248f)
     }
 
     private fun drawSingleWindowRoll(
@@ -246,8 +254,8 @@ class TucsonHeroOverlayView @JvmOverloads constructor(
 
     private fun drawClosingSheen(canvas: Canvas) {
         buildWindowPaths()
-        val bandX = mapX(0.56f + glassSheenProgress * 0.34f)
-        val bandW = drawRect.width() * 0.06f
+        val bandX = mapX(0.68f + glassSheenProgress * 0.25f)
+        val bandW = drawRect.width() * 0.055f
         sheenPaint.shader = LinearGradient(
             bandX - bandW, 0f, bandX + bandW, 0f,
             intArrayOf(
@@ -262,7 +270,7 @@ class TucsonHeroOverlayView @JvmOverloads constructor(
         for (path in listOf(frontWindowPath, rearWindowPath)) {
             canvas.save()
             canvas.clipPath(path)
-            canvas.drawRect(drawRect.left, mapY(0.04f), drawRect.right, mapY(0.29f), sheenPaint)
+            canvas.drawRect(drawRect.left, mapY(0.05f), drawRect.right, mapY(0.27f), sheenPaint)
             canvas.restore()
         }
     }
@@ -270,20 +278,22 @@ class TucsonHeroOverlayView @JvmOverloads constructor(
     private fun drawHeadlightPulses(canvas: Canvas, intensity: Float) {
         val baseR = max(drawRect.width(), drawRect.height())
 
-        // Right-side Parametric DRL wings (closest to viewer)
-        drawGlowPoint(canvas, 0.258f, 0.454f, baseR * 0.065f, intensity, amber = false)
-        drawGlowPoint(canvas, 0.214f, 0.494f, baseR * 0.060f, intensity, amber = false)
-        drawGlowPoint(canvas, 0.180f, 0.548f, baseR * 0.055f, intensity, amber = false)
-        // Right-side main projector headlight
-        drawGlowPoint(canvas, 0.295f, 0.622f, baseR * 0.095f, intensity, amber = false)
+        // Driver-side Parametric Jewel DRL segments (4 angled wings)
+        drawGlowPoint(canvas, 0.525f, 0.422f, baseR * 0.058f, intensity, amber = false)
+        drawGlowPoint(canvas, 0.482f, 0.440f, baseR * 0.054f, intensity, amber = false)
+        drawGlowPoint(canvas, 0.420f, 0.482f, baseR * 0.050f, intensity, amber = false)
+        drawGlowPoint(canvas, 0.402f, 0.520f, baseR * 0.048f, intensity, amber = false)
+        // Driver-side stacked LED projector pod
+        drawGlowPoint(canvas, 0.492f, 0.590f, baseR * 0.088f, intensity, amber = false)
 
-        // Far-side DRL & projector headlight
-        drawGlowPoint(canvas, 0.036f, 0.486f, baseR * 0.052f, intensity, amber = false)
-        drawGlowPoint(canvas, 0.025f, 0.538f, baseR * 0.050f, intensity, amber = false)
-        drawGlowPoint(canvas, 0.020f, 0.608f, baseR * 0.072f, intensity, amber = false)
+        // Far-side Parametric DRL & projector pod
+        drawGlowPoint(canvas, 0.042f, 0.432f, baseR * 0.046f, intensity, amber = false)
+        drawGlowPoint(canvas, 0.035f, 0.478f, baseR * 0.044f, intensity, amber = false)
+        drawGlowPoint(canvas, 0.030f, 0.515f, baseR * 0.042f, intensity, amber = false)
+        drawGlowPoint(canvas, 0.024f, 0.592f, baseR * 0.068f, intensity, amber = false)
 
-        // Subtle amber mirror turn signal pulse
-        drawGlowPoint(canvas, 0.625f, 0.252f, baseR * 0.034f, intensity * 0.85f, amber = true)
+        // Amber side-mirror turn signal pulse
+        drawGlowPoint(canvas, 0.785f, 0.252f, baseR * 0.034f, intensity * 0.90f, amber = true)
     }
 
     private fun drawGlowPoint(
