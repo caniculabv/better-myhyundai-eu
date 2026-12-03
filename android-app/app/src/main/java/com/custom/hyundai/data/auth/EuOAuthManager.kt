@@ -268,9 +268,13 @@ class EuOAuthManager(
      */
     suspend fun registerDeviceIfNeeded(force: Boolean = false): String =
         withContext(Dispatchers.IO) {
-            val existing = credentialStore.getDeviceId()
-            if (!force && !existing.isNullOrBlank()) {
-                return@withContext existing
+            if (force) {
+                credentialStore.setDeviceId(null)
+            } else {
+                val existing = credentialStore.getDeviceId()
+                if (!existing.isNullOrBlank()) {
+                    return@withContext existing
+                }
             }
 
             val pushRegId = ByteArray(32).also { secureRandom.nextBytes(it) }
@@ -305,20 +309,38 @@ class EuOAuthManager(
                 .post(payload.toRequestBody(jsonMediaType))
                 .build()
 
-            val resolvedId = runCatching {
+            var failureDetail = "unknown error"
+            val serverDeviceId = runCatching {
                 httpClient.newCall(request).execute().use { resp ->
                     val body = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
+                        failureDetail = "HTTP ${resp.code}${formatOAuthErrorDetail(body)}"
                         return@runCatching null
                     }
                     val root = JSONObject(body)
                     val resMsg = root.optJSONObject("resMsg")
-                    resMsg?.optString("deviceId")?.takeIf { it.isNotBlank() }
+                    val id = resMsg?.optString("deviceId")?.takeIf { it.isNotBlank() }
+                        ?: root.optString("deviceId").takeIf { it.isNotBlank() }
+                    if (id == null) {
+                        failureDetail = "missing resMsg.deviceId"
+                    }
+                    id
                 }
-            }.getOrNull() ?: UUID.randomUUID().toString()
+            }.onFailure { err ->
+                failureDetail = err.message ?: err::class.java.simpleName
+            }.getOrNull()
 
-            credentialStore.setDeviceId(resolvedId)
-            resolvedId
+            if (!serverDeviceId.isNullOrBlank()) {
+                credentialStore.setDeviceId(serverDeviceId)
+                return@withContext serverDeviceId
+            }
+
+            if (token == null && !force) {
+                // Pre-login CCI bootstrap before an SPA access token exists: return transient ID
+                // without persisting it so post-login SPA calls perform real server registration.
+                return@withContext UUID.randomUUID().toString()
+            }
+            throw IllegalStateException("SPA device registration failed ($failureDetail).")
         }
 
     private fun exchangeOneAppAuthCode(deviceId: String, authCode: String): StoredTokens {

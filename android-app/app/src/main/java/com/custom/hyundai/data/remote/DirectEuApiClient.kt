@@ -383,14 +383,40 @@ class DirectEuApiClient(
                 .put("rearRight", level)
                 .put("deviceId", devId)
         }
-        return dispatchControlCommand(
-            v2Path = "/api/v2/spa/vehicles/{id}/ccs2/control/window",
-            v1Path = "/api/v1/spa/vehicles/{id}/control/window",
-            v2Body = ccs2Payload,
-            v1BodyBuilder = legacyPayloadBuilder,
-            controlToken = controlToken,
-            vehicleId = vehicleId,
-        )
+        return try {
+            dispatchControlCommand(
+                v2Path = "/api/v2/spa/vehicles/{id}/ccs2/control/window",
+                v1Path = "/api/v1/spa/vehicles/{id}/control/window",
+                v2Body = ccs2Payload,
+                v1BodyBuilder = legacyPayloadBuilder,
+                controlToken = controlToken,
+                vehicleId = vehicleId,
+            )
+        } catch (err: DeviceIdInvalidException) {
+            logFallback("ccs2/control/window returned 4002; falling back to /api/v2/spa/vehicles/{id}/control/window")
+            dispatchControlCommand(
+                v2Path = "/api/v2/spa/vehicles/{id}/control/window",
+                v1Path = "/api/v1/spa/vehicles/{id}/control/window",
+                v2Body = ccs2Payload,
+                v1BodyBuilder = legacyPayloadBuilder,
+                controlToken = controlToken,
+                vehicleId = vehicleId,
+            )
+        } catch (err: ApiResponseException) {
+            if (err.httpCode in setOf(404, 405) || err.resCode == "4002") {
+                logFallback("ccs2/control/window rejected (${err.httpCode}/${err.resCode}); falling back to /api/v2/spa/vehicles/{id}/control/window")
+                dispatchControlCommand(
+                    v2Path = "/api/v2/spa/vehicles/{id}/control/window",
+                    v1Path = "/api/v1/spa/vehicles/{id}/control/window",
+                    v2Body = ccs2Payload,
+                    v1BodyBuilder = legacyPayloadBuilder,
+                    controlToken = controlToken,
+                    vehicleId = vehicleId,
+                )
+            } else {
+                throw err
+            }
+        }
     }
 
     override suspend fun fetchCcncSoftwareVersion(vehicleId: String?): CcncSoftwareInfo? =
@@ -1091,6 +1117,7 @@ class DirectEuApiClient(
                 token = oAuthManager.getValidAccessToken(forceRefresh = true, failedToken = token)
             } catch (_: DeviceIdInvalidException) {
                 if (attempt == 1) throw DeviceIdInvalidException()
+                credentialStore.setDeviceId(null)
                 deviceId = oAuthManager.registerDeviceIfNeeded(force = true)
             } catch (timeout: SocketTimeoutException) {
                 throw VehicleDeepSleepException("Vehicle in Deep Sleep or request timed out (${timeout.message}).")
