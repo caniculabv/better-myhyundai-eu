@@ -862,9 +862,22 @@ class DirectEuApiClient(
     ): Double? {
         fun extractOdoFromJson(obj: JSONObject?): Double? {
             if (obj == null) return null
-            obj.optJSONObject("odometer")?.optDouble("value")?.takeIf { !it.isNaN() && it > 0.0 }?.let { return it }
+            val odoNode = obj.optJSONObject("odometer")
+            if (odoNode != null) {
+                val unit = odoNode.optInt("unit", 1)
+                val valNum = odoNode.optDouble("value").takeIf { !it.isNaN() && it > 0.0 }
+                    ?: odoNode.optString("value").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
+                if (valNum != null) {
+                    return if (unit == 2 || unit == 3) valNum * 1.60934 else valNum
+                }
+            }
             for (key in listOf("odometer", "endOdometer", "totalOdometer", "mileage", "totalMileage")) {
-                obj.optDouble(key).takeIf { !it.isNaN() && it > 0.0 }?.let { return it }
+                val d = obj.optDouble(key).takeIf { !it.isNaN() && it > 0.0 }
+                    ?: obj.optString(key).trim().toDoubleOrNull()?.takeIf { it > 0.0 }
+                if (d != null) return d
+            }
+            for (nestedKey in listOf("vehicleDetails", "detailInfo", "vehicleStatus")) {
+                extractOdoFromJson(obj.optJSONObject(nestedKey))?.let { return it }
             }
             return null
         }

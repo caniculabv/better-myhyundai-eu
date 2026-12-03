@@ -97,11 +97,15 @@ class TelemetryParser(
             if (odoObj != null) {
                 val unit = odoObj.optInt("unit", 1)
                 val valNum = odoObj.optDouble("value").takeIf { !it.isNaN() && it > 0.0 }
+                    ?: odoObj.optString("value").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
                 if (valNum != null) {
                     return if (unit == 2 || unit == 3) round1(valNum * 1.60934) else round1(valNum)
                 }
             }
-            return obj.optDouble("odometer").takeIf { !it.isNaN() && it > 0.0 }?.let { round1(it) }
+            val direct = obj.optDouble("odometer").takeIf { !it.isNaN() && it > 0.0 }
+                ?: obj.optString("odometer").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
+            if (direct != null) return round1(direct)
+            return readOdoNode(obj.optJSONObject("vehicleDetails"))
         }
 
         val ccs2Odo = ccs2Vehicle?.optJSONObject("Drivetrain")?.optDouble("Odometer")
