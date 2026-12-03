@@ -876,7 +876,6 @@ class DirectEuApiClient(
         ccs2Support: Int,
         forceLegacy: Boolean,
     ): Double? {
-        val odoKeyRegex = Regex("^(total)?odometer(value)?|odo(value)?|endodometer|totalmileage|mileage$", RegexOption.IGNORE_CASE)
         fun extractOdoFromJson(node: Any?): Double? {
             when (node) {
                 is JSONObject -> {
@@ -884,7 +883,7 @@ class DirectEuApiClient(
                     while (keys.hasNext()) {
                         val key = keys.next()
                         val child = node.opt(key)
-                        if (odoKeyRegex.matches(key)) {
+                        if (key.contains("odo", ignoreCase = true) || key.contains("mileage", ignoreCase = true)) {
                             when (child) {
                                 is Number -> {
                                     val d = child.toDouble()
@@ -916,7 +915,13 @@ class DirectEuApiClient(
             return null
         }
 
-        // 1. Check GET /api/v2/spa/vehicles/{id}/status
+        // 1. Check GET /api/v1/spa/vehicles/{id}/status/latest (legacy SPA cached status has odometer.value)
+        runCatching {
+            val legacyRoot = executeSpaGet("/api/v1/spa/vehicles/$targetId/status/latest", ccs2Support = ccs2Support)
+            extractOdoFromJson(legacyRoot)?.let { return it }
+        }
+
+        // 2. Check GET /api/v2/spa/vehicles/{id}/status
         runCatching {
             val statusRoot = executeSpaGet("/api/v2/spa/vehicles/$targetId/status", ccs2Support = ccs2Support)
             extractOdoFromJson(statusRoot)?.let { return it }
