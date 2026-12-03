@@ -120,8 +120,15 @@ class DirectEuApiClient(
                 )
             }
 
-            snapshotCache.write(snapshot)
-            snapshot
+            val finalSnapshot = ensureNonZeroOdometer(
+                snapshot = snapshot,
+                previousSnapshot = previousSnapshot,
+                targetId = targetId,
+                ccs2Support = ccs2Support,
+                forceLegacy = forceLegacy,
+            )
+            snapshotCache.write(finalSnapshot)
+            finalSnapshot
         }
 
     override suspend fun forceRefresh(vehicleId: String?): VehicleSnapshot =
@@ -198,8 +205,15 @@ class DirectEuApiClient(
                 isCached = false,
             )
 
-            snapshotCache.write(snapshot)
-            snapshot
+            val finalSnapshot = ensureNonZeroOdometer(
+                snapshot = snapshot,
+                previousSnapshot = previousSnapshot,
+                targetId = targetId,
+                ccs2Support = ccs2Support,
+                forceLegacy = forceLegacy,
+            )
+            snapshotCache.write(finalSnapshot)
+            finalSnapshot
         }
 
     override suspend fun verifyPin(pin: String): ControlTokenResult =
@@ -824,6 +838,84 @@ class DirectEuApiClient(
             }
         logDebug("Control dispatched; topKeys=[${root.keys().asSequence().toList().sorted().joinToString(",")}] actionIdLen=${actionId.length}")
         actionId
+    }
+
+    private suspend fun ensureNonZeroOdometer(
+        snapshot: VehicleSnapshot,
+        previousSnapshot: VehicleSnapshot?,
+        targetId: String,
+        ccs2Support: Int,
+        forceLegacy: Boolean,
+    ): VehicleSnapshot {
+        val current = snapshot.powertrain.odometerKm?.takeIf { it > 0.0 }
+        if (current != null) return snapshot
+        val preserved = previousSnapshot?.powertrain?.odometerKm?.takeIf { it > 0.0 }
+            ?: resolveFallbackOdometerKm(targetId, ccs2Support, forceLegacy)
+            ?: return snapshot
+        return snapshot.copy(powertrain = snapshot.powertrain.copy(odometerKm = preserved))
+    }
+
+    private suspend fun resolveFallbackOdometerKm(
+        targetId: String,
+        ccs2Support: Int,
+        forceLegacy: Boolean,
+    ): Double? {
+        fun extractOdoFromJson(obj: JSONObject?): Double? {
+            if (obj == null) return null
+            obj.optJSONObject("odometer")?.optDouble("value")?.takeIf { !it.isNaN() && it > 0.0 }?.let { return it }
+            for (key in listOf("odometer", "endOdometer", "totalOdometer", "mileage", "totalMileage")) {
+                obj.optDouble(key).takeIf { !it.isNaN() && it > 0.0 }?.let { return it }
+            }
+            return null
+        }
+
+        // 1. Check /api/v1/spa/vehicles list entry
+        runCatching {
+            val root = executeSpaGet("/api/v1/spa/vehicles", ccs2Support = null)
+            val resMsg = root.optJSONObject("resMsg") ?: root
+            val arr = resMsg.optJSONArray("vehicles")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    if (item.optString("vehicleId") == targetId || arr.length() == 1) {
+                        extractOdoFromJson(item)?.let { return it }
+                    }
+                }
+            }
+        }
+
+        // 2. Check latest drivinghistory / tripinfo entry for current month
+        return runCatching {
+            val nowYm = java.time.YearMonth.now(clock)
+            val ymStr = "%04d%02d".format(nowYm.year, nowYm.monthValue)
+            val body = JSONObject()
+                .put("setTripLatestDate", "")
+                .put("setTripCount", 10)
+                .put("setTripDay", "")
+                .put("tripPeriodType", 0)
+                .put("periodTarget", ymStr)
+                .toString()
+            val path = if (!forceLegacy && ccs2Support != 0) {
+                "/api/v1/spa/vehicles/$targetId/ccs2/drivinghistory"
+            } else {
+                "/api/v1/spa/vehicles/$targetId/tripinfo"
+            }
+            val root = executeSpaRequest("POST", path, ccs2Support = ccs2Support, jsonBody = body)
+            val resMsg = root.optJSONObject("resMsg") ?: root
+            val arr = resMsg.optJSONArray("tripinfo")
+                ?: resMsg.optJSONArray("drivingHistory")
+                ?: resMsg.optJSONArray("tripInfo")
+            var best: Double? = extractOdoFromJson(resMsg)
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val odo = extractOdoFromJson(arr.optJSONObject(i))
+                    if (odo != null && (best == null || odo > best)) {
+                        best = odo
+                    }
+                }
+            }
+            best
+        }.getOrNull()
     }
 
     private suspend fun resolveVehicleId(vehicleId: String?): String =
