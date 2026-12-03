@@ -329,13 +329,13 @@ class DirectEuApiClient(
     }
 
     override suspend fun flashHornAndLights(controlToken: String, vehicleId: String?): String {
-        val ccs2Payload = JSONObject().put("command", "horn_light")
+        val ccs2Payload = JSONObject().put("command", "on")
         val legacyPayload = JSONObject()
             .put("horn", true)
             .put("light", true)
         return try {
             dispatchControlCommand(
-                v2Path = "/api/v2/spa/vehicles/{id}/ccs2/control/light",
+                v2Path = "/api/v2/spa/vehicles/{id}/ccs2/control/hornlight",
                 v1Path = "/api/v1/spa/vehicles/{id}/control/light",
                 v2Body = ccs2Payload,
                 v1BodyBuilder = { legacyPayload },
@@ -344,7 +344,7 @@ class DirectEuApiClient(
             )
         } catch (err: ApiResponseException) {
             if (err.httpCode in setOf(400, 404)) {
-                logFallback("horn_light rejected with HTTP ${err.httpCode}; falling back to flashHazardLights")
+                logFallback("hornlight rejected with HTTP ${err.httpCode}; falling back to flashHazardLights")
                 flashHazardLights(controlToken, vehicleId)
             } else {
                 throw err
@@ -362,49 +362,12 @@ class DirectEuApiClient(
         controlToken: String,
         action: WindowAction,
         vehicleId: String?,
-    ): String = withContext(Dispatchers.IO) {
-        val targetId = resolveVehicleId(vehicleId)
-        val ccs2Support = credentialStore.getCcuCcs2Support()
+    ): String {
         val level = when (action) {
             WindowAction.CLOSE -> 0
             WindowAction.OPEN -> 1
             WindowAction.VENT -> 2
         }
-
-        val cipher = gspaCipherProvider?.invoke()
-        if (cipher != null) {
-            val gspaCommand = when (action) {
-                WindowAction.CLOSE -> "window-close"
-                WindowAction.OPEN -> "window-open"
-                WindowAction.VENT -> "vent"
-            }
-            val gspaPayload = JSONObject()
-                .put("command", gspaCommand)
-                .put("drvSeatWindow", level)
-                .put("psgSeatWindow", level)
-                .put("rlSeatWindow", level)
-                .put("rrSeatWindow", level)
-                .put("rlSeatWindowCurtain", JSONObject.NULL)
-                .put("rrSeatWindowCurtain", JSONObject.NULL)
-                .put("drvSeatLoc", "L")
-                .toString()
-
-            val gspaRoot = executeGspaRequest(
-                cipher = cipher,
-                method = "POST",
-                path = "/gspa/v1/remote/vehicles/$targetId/window-curtain",
-                ccs2Support = if (ccs2Support > 0) ccs2Support else 1,
-                jsonBody = gspaPayload,
-                controlToken = controlToken,
-            )
-            val dataObj = gspaRoot.optJSONObject("data") ?: JSONObject()
-            val sid = dataObj.optCleanString("SID")
-                ?: dataObj.optCleanString("svcSID")
-                ?: gspaRoot.optCleanString("SID")
-                ?: ""
-            return@withContext "gspa:$sid"
-        }
-
         val legacyState = if (action == WindowAction.CLOSE) "close" else "open"
         val ccs2Payload = JSONObject()
             .put("frontLeft", level)
@@ -420,7 +383,7 @@ class DirectEuApiClient(
                 .put("rearRight", level)
                 .put("deviceId", devId)
         }
-        dispatchControlCommand(
+        return dispatchControlCommand(
             v2Path = "/api/v2/spa/vehicles/{id}/ccs2/control/window",
             v1Path = "/api/v1/spa/vehicles/{id}/control/window",
             v2Body = ccs2Payload,
@@ -640,6 +603,10 @@ class DirectEuApiClient(
         val targetId = resolveVehicleId(vehicleId)
         val ccs2Support = credentialStore.getCcuCcs2Support()
 
+        if (actionId.startsWith("accepted:")) {
+            return@withContext CommandPollResult.SUCCESS
+        }
+
         if (actionId.startsWith("gspa:")) {
             if (actionId == "gspa:") return@withContext CommandPollResult.SUCCESS
             val cipher = gspaCipherProvider?.invoke() ?: return@withContext CommandPollResult.PENDING
@@ -664,10 +631,18 @@ class DirectEuApiClient(
             }
         }
 
-        val root = executeSpaGet(
-            path = "/api/v1/spa/notifications/$targetId/records",
-            ccs2Support = ccs2Support,
-        )
+        val root = try {
+            executeSpaGet(
+                path = "/api/v1/spa/notifications/$targetId/records",
+                ccs2Support = ccs2Support,
+            )
+        } catch (err: ApiResponseException) {
+            if (err.httpCode == 405) {
+                logDebug("notifications/records returned HTTP 405; treating as accepted")
+                return@withContext CommandPollResult.SUCCESS
+            }
+            throw err
+        }
         val records = extractRecordsArray(root) ?: run {
             logDebug("notifications/records had no array; topKeys=[${root.keys().asSequence().toList().sorted().joinToString(",")}]")
             return@withContext CommandPollResult.PENDING
@@ -816,7 +791,11 @@ class DirectEuApiClient(
             ?: root.optJSONObject("resMsg")?.optCleanString("msgId")
             ?: root.optJSONObject("resMsg")?.optCleanString("sid")
             ?: root.optCleanString("sid")
-            ?: throw ApiResponseException("Command response missing msgId/sid.")
+            ?: if (root.optCleanString("resCode") == "0000" || root.optCleanString("retCode") == "S") {
+                "accepted:0000"
+            } else {
+                throw ApiResponseException("Command response missing msgId/sid.")
+            }
         logDebug("Control dispatched; topKeys=[${root.keys().asSequence().toList().sorted().joinToString(",")}] actionIdLen=${actionId.length}")
         actionId
     }
@@ -1164,14 +1143,19 @@ class DirectEuApiClient(
 
         if (httpCode !in 200..299 || json == null) {
             throw ApiResponseException(
-                message = "Hyundai EU API error: HTTP $httpCode ${resCode ?: ""}".trim(),
+                message = listOfNotNull(
+                    "Hyundai EU API error: HTTP $httpCode",
+                    resCode,
+                    resMsgText.takeIf { it.isNotBlank() },
+                ).joinToString(" "),
                 httpCode = httpCode,
                 resCode = resCode,
             )
         }
 
         if (retCode == "F" || (resCode != null && resCode != "0000")) {
-            val msg = resMsgText.ifBlank { "Upstream failure ($resCode)" }
+            val codePrefix = resCode ?: retCode ?: "ERR"
+            val msg = if (resMsgText.isNotBlank()) "$codePrefix: $resMsgText" else "Upstream failure ($codePrefix)"
             throw ApiResponseException(msg, httpCode = httpCode, resCode = resCode)
         }
 

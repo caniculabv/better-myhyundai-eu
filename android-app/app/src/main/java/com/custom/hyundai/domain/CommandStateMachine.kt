@@ -162,9 +162,29 @@ class CommandStateMachine(
                 VehicleCommand.FORCE_REFRESH -> error("Unreachable")
             }
 
-            // 4. Poll GET /api/v1/spa/notifications/{id}/records every 3s (max 30 attempts / 90s)
-            for (attempt in 1..maxPollAttempts) {
-                _state.value = CommandUiState.POLLING_CONFIRMATION(command, attempt, maxPollAttempts)
+            val isImmediateAcceptCommand = command in setOf(
+                VehicleCommand.HAZARD_LIGHTS,
+                VehicleCommand.HORN_LIGHTS,
+                VehicleCommand.VENT_WINDOWS,
+                VehicleCommand.OPEN_WINDOWS,
+                VehicleCommand.CLOSE_WINDOWS,
+                VehicleCommand.WINDOWS_DOWN,
+                VehicleCommand.WINDOWS_UP,
+            )
+            if (actionId.startsWith("accepted:")) {
+                val refreshed = runCatching { repository.getCachedStatus(vehicleId) }.getOrNull()
+                emitSuccessAndReset(
+                    command = command,
+                    message = "${command.label} accepted.",
+                    snapshot = refreshed,
+                )
+                return
+            }
+
+            // 4. Poll GET /api/v1/spa/notifications/{id}/records every 3s (max 30 attempts / 90s; 3 attempts for lights/horn/windows)
+            val attemptsLimit = if (isImmediateAcceptCommand) minOf(maxPollAttempts, 3) else maxPollAttempts
+            for (attempt in 1..attemptsLimit) {
+                _state.value = CommandUiState.POLLING_CONFIRMATION(command, attempt, attemptsLimit)
                 if (pollIntervalMs > 0L) {
                     delay(pollIntervalMs)
                 }
@@ -225,10 +245,10 @@ class CommandStateMachine(
                 } == true
                 else -> false
             }
-            if (targetReached) {
+            if (targetReached || isImmediateAcceptCommand) {
                 emitSuccessAndReset(
                     command = command,
-                    message = "${command.label} verified via cached telemetry.",
+                    message = if (isImmediateAcceptCommand) "${command.label} sent." else "${command.label} verified via cached telemetry.",
                     snapshot = cachedAfterPoll,
                 )
                 return

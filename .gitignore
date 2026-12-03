@@ -7,6 +7,8 @@ keystore.properties
 local.properties
 *token*.json
 .gradle/
+.kotlin/
+**/.kotlin/
 **/build/
 .idea/
 .DS_Store

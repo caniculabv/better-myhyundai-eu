@@ -281,7 +281,11 @@ class EuOAuthManager(
                 .put("uuid", UUID.randomUUID().toString())
                 .toString()
 
-            val request = Request.Builder()
+            val token = credentialStore.getTokens().accessToken
+                ?.removePrefix("Bearer ")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            val reqBuilder = Request.Builder()
                 .url("$spaBaseUrl/api/v1/spa/notifications/register")
                 .header("ccsp-service-id", StampGenerator.HYUNDAI_CCSP_SERVICE_ID)
                 .header("ccsp-application-id", StampGenerator.HYUNDAI_APP_ID)
@@ -294,6 +298,10 @@ class EuOAuthManager(
                 )
                 .header("Content-Type", "application/json;charset=UTF-8")
                 .header("User-Agent", SPA_OKHTTP_UA)
+            if (token != null) {
+                reqBuilder.header("Authorization", "Bearer $token")
+            }
+            val request = reqBuilder
                 .post(payload.toRequestBody(jsonMediaType))
                 .build()
 
@@ -451,7 +459,8 @@ class EuOAuthManager(
         val (respJson, setCookie) = httpClient.newCall(reqBuilder.build()).execute().use { resp ->
             val raw = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                throw AuthenticationException("CCI token refresh failed: HTTP ${resp.code}.")
+                val detail = formatOAuthErrorDetail(raw)
+                throw AuthenticationException("CCI token refresh failed: HTTP ${resp.code}$detail.")
             }
             JSONObject(raw) to resp.headers("Set-Cookie").joinToString(";")
         }
@@ -472,6 +481,21 @@ class EuOAuthManager(
                 newExchangeable = cookieToken
             }
         }
+
+        // Persist the rotated single-use refreshToken immediately on HTTP 200 before CCS exchange
+        // so a transient CCS exchange failure never causes the old refreshToken to be re-sent.
+        credentialStore.saveTokensAtomically(
+            current.copy(
+                refreshToken = newCciRefresh,
+                authFlow = AuthFlow.ONEAPP_CCI,
+                cciAccessToken = newCciAccess,
+                exchangeableToken = newExchangeable,
+                exchangeableRefreshToken = newExchangeableRefresh,
+                nonCcsToken = newNonCcs,
+                nonCcsRefreshToken = newNonCcsRefresh,
+                idToken = newIdToken,
+            ),
+        )
 
         val (ccsToken, expiryMs) = exchangeForCcsToken(
             deviceId = deviceId,
@@ -536,7 +560,8 @@ class EuOAuthManager(
         val json = httpClient.newCall(request).execute().use { resp ->
             val raw = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                throw AuthenticationException("OAuth2 token request failed: HTTP ${resp.code}.")
+                val detail = formatOAuthErrorDetail(raw)
+                throw AuthenticationException("OAuth2 token request failed: HTTP ${resp.code}$detail.")
             }
             JSONObject(raw)
         }
@@ -553,6 +578,25 @@ class EuOAuthManager(
             tokenExpiryEpochMs = expiryMs,
             authFlow = AuthFlow.LEGACY_OAUTH,
         )
+    }
+
+    private fun formatOAuthErrorDetail(rawBody: String): String {
+        val json = runCatching { JSONObject(rawBody) }.getOrNull()
+        if (json == null) {
+            val snippet = rawBody.trim().take(120)
+            return if (snippet.isNotEmpty()) " ($snippet)" else ""
+        }
+        val err = json.optString("error")
+            .ifBlank { json.optString("errCode") }
+            .ifBlank { json.optString("resCode") }
+            .trim()
+        val desc = json.optString("error_description")
+            .ifBlank { json.optString("errMsg") }
+            .ifBlank { json.optString("resMsg") }
+            .ifBlank { json.optString("message") }
+            .trim()
+        val combined = listOf(err, desc).filter { it.isNotEmpty() }.joinToString(": ")
+        return if (combined.isNotEmpty()) " ($combined)" else ""
     }
 
     private fun parseRsaJwk(rawJson: String): Triple<String, BigInteger, BigInteger> {
