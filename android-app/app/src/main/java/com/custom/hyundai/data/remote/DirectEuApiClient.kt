@@ -1116,7 +1116,12 @@ class DirectEuApiClient(
                 }
                 token = oAuthManager.getValidAccessToken(forceRefresh = true, failedToken = token)
             } catch (_: DeviceIdInvalidException) {
-                if (attempt == 1) throw DeviceIdInvalidException()
+                if (attempt == 1) {
+                    throw ApiResponseException(
+                        message = "4002 Invalid ccsp-device-id on $path [appId=${StampGenerator.HYUNDAI_APP_ID}, ccs2Hdr=$useCcs2ControlHeaders, auth=${authHeaderValue.take(18)}..., dev=${deviceId.take(8)}...]",
+                        resCode = "4002",
+                    )
+                }
                 credentialStore.setDeviceId(null)
                 deviceId = oAuthManager.registerDeviceIfNeeded(force = true)
             } catch (timeout: SocketTimeoutException) {
