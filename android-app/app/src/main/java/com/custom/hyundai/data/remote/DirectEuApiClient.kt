@@ -850,7 +850,7 @@ class DirectEuApiClient(
         val current = snapshot.powertrain.odometerKm?.takeIf { it > 0.0 }
         if (current != null) return snapshot
         val preserved = previousSnapshot?.powertrain?.odometerKm?.takeIf { it > 0.0 }
-            ?: resolveFallbackOdometerKm(targetId, ccs2Support, forceLegacy)
+            ?: runCatching { resolveFallbackOdometerKm(targetId, ccs2Support, forceLegacy) }.getOrNull()
             ?: return snapshot
         return snapshot.copy(powertrain = snapshot.powertrain.copy(odometerKm = preserved))
     }
@@ -915,35 +915,50 @@ class DirectEuApiClient(
             return null
         }
 
-        // 1. Check GET /api/v1/spa/vehicles/{id}/status/latest (legacy SPA cached status has odometer.value)
-        runCatching {
-            val legacyRoot = executeSpaGet("/api/v1/spa/vehicles/$targetId/status/latest", ccs2Support = ccs2Support)
-            extractOdoFromJson(legacyRoot)?.let { return it }
-        }
+        var lastError: Throwable? = null
 
-        // 2. Check GET /api/v2/spa/vehicles/{id}/status
-        runCatching {
-            val statusRoot = executeSpaGet("/api/v2/spa/vehicles/$targetId/status", ccs2Support = ccs2Support)
-            extractOdoFromJson(statusRoot)?.let { return it }
+        // 1. Check GET /api/v2/spa/vehicles/{id}/status/latest, /v1/.../status/latest, and /v2/.../status
+        for (path in listOf(
+            "/api/v2/spa/vehicles/$targetId/status/latest",
+            "/api/v1/spa/vehicles/$targetId/status/latest",
+            "/api/v2/spa/vehicles/$targetId/status",
+        )) {
+            val res = runCatching {
+                val root = executeSpaGet(path, ccs2Support = ccs2Support)
+                runCatching { Log.d("OdoDebug", "$path -> ${root.toString().take(180)}") }
+                extractOdoFromJson(root)
+            }.onFailure { err ->
+                lastError = err
+                runCatching { Log.d("OdoDebug", "$path failed: ${err.message}") }
+            }.getOrNull()
+            if (res != null && res > 0.0) return res
         }
 
         // 2. Check GET /api/v1/spa/vehicles list entry
-        runCatching {
+        val vehiclesRes = runCatching {
             val root = executeSpaGet("/api/v1/spa/vehicles", ccs2Support = null)
+            runCatching { Log.d("OdoDebug", "vehicles -> ${root.toString().take(180)}") }
             val resMsg = root.optJSONObject("resMsg") ?: root
             val arr = resMsg.optJSONArray("vehicles")
+            var found: Double? = null
             if (arr != null) {
                 for (i in 0 until arr.length()) {
                     val item = arr.optJSONObject(i) ?: continue
                     if (item.optString("vehicleId") == targetId || arr.length() == 1) {
-                        extractOdoFromJson(item)?.let { return it }
+                        found = extractOdoFromJson(item)
+                        if (found != null) break
                     }
                 }
             }
-        }
+            found
+        }.onFailure { err ->
+            lastError = err
+            runCatching { Log.d("OdoDebug", "vehicles failed: ${err.message}") }
+        }.getOrNull()
+        if (vehiclesRes != null && vehiclesRes > 0.0) return vehiclesRes
 
         // 3. Check latest drivinghistory / tripinfo entry for current month
-        return runCatching {
+        val tripRes = runCatching {
             val nowYm = java.time.YearMonth.now(clock)
             val ymStr = "%04d%02d".format(nowYm.year, nowYm.monthValue)
             val body = JSONObject()
@@ -960,8 +975,16 @@ class DirectEuApiClient(
             } catch (_: ApiResponseException) {
                 executeSpaRequest("POST", "/api/v1/spa/vehicles/$targetId/tripinfo", ccs2Support = ccs2Support, jsonBody = body)
             }
+            runCatching { Log.d("OdoDebug", "trip -> ${root.toString().take(180)}") }
             extractOdoFromJson(root)
+        }.onFailure { err ->
+            lastError = err
+            runCatching { Log.d("OdoDebug", "trip failed: ${err.message}") }
         }.getOrNull()
+        if (tripRes != null && tripRes > 0.0) return tripRes
+
+        if (lastError != null) throw lastError!!
+        return null
     }
 
     private suspend fun resolveVehicleId(vehicleId: String?): String =

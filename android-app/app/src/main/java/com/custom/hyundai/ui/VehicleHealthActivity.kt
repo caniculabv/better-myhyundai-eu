@@ -63,6 +63,10 @@ class VehicleHealthActivity : AppCompatActivity() {
         binding.cardHealthOdometer.setOnClickListener {
             startActivity(Intent(this, TripsActivity::class.java))
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
         renderCachedHealth()
     }
 
@@ -86,6 +90,9 @@ class VehicleHealthActivity : AppCompatActivity() {
                         prefs.edit().putFloat("last_odometer_km", fetched.toFloat()).apply()
                         binding.tvOdometerValue.text = String.format(Locale.US, "%,d km", fetched.roundToInt())
                     }
+                }.onFailure { err ->
+                    val tag = (err.message ?: err::class.java.simpleName).take(28)
+                    binding.tvOdometerValue.text = "-- km ($tag)"
                 }
             }
         }
