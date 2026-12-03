@@ -55,34 +55,22 @@
                             android:textSize="26sp"
                             android:textStyle="bold" />
 
-                        <TextView
-                            android:id="@+id/tvModelBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:background="@drawable/bg_badge_pill"
-                            android:paddingHorizontal="8dp"
-                            android:paddingVertical="2dp"
-                            android:text="NX4"
-                            android:textColor="@color/text_badge"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-
                         <LinearLayout
                             android:id="@+id/cardDriverBadge"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
+                            android:layout_marginStart="8dp"
+                            android:minWidth="116dp"
                             android:background="@drawable/bg_badge_pill"
                             android:clickable="true"
                             android:focusable="true"
                             android:foreground="@drawable/bg_ripple_pill_overlay"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:paddingStart="3dp"
-                            android:paddingTop="2dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="2dp">
+                            android:paddingStart="4dp"
+                            android:paddingTop="3dp"
+                            android:paddingEnd="14dp"
+                            android:paddingBottom="3dp">
 
                             <ImageView
                                 android:id="@+id/ivDriverAvatar"
@@ -97,10 +85,10 @@
                                 android:id="@+id/tvDriverName"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="5dp"
+                                android:layout_marginStart="6dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
-                                android:maxWidth="84dp"
+                                android:maxWidth="120dp"
                                 android:text="Driver 1"
                                 android:textColor="@color/text_badge"
                                 android:textSize="11sp"
@@ -145,8 +133,8 @@
             <!-- Frameless Studio Car Hero + Floating Dynamic HUD Stage (zero layout shift) -->
             <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="190dp"
-                android:layout_marginTop="2dp"
+                android:layout_height="194dp"
+                android:layout_marginTop="14dp"
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
@@ -540,116 +528,11 @@
             </LinearLayout>
 
             <!-- Vehicle Status Header + Health Indicator + Tappable Odometer (Trips) -->
+            <!-- Compact 2x2 Vehicle Status Grid -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Vehicle status"
-                    android:textColor="@color/text_primary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvHealthBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_badge_pill"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_ripple_pill_overlay"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="2dp"
-                    android:text="All systems OK"
-                    android:textColor="#22C55E"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <View
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <TextView
-                    android:id="@+id/tvOdometerSummary"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_badge_pill"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="@drawable/bg_ripple_pill_overlay"
-                    android:paddingHorizontal="9dp"
-                    android:paddingVertical="2dp"
-                    android:text="-- km ›"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <!-- Unified Status Pill (Lock + Doors/Windows/Hood/Trunk Statuses) -->
-            <LinearLayout
-                android:id="@+id/cardStatusPill"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="36dp"
-                android:paddingVertical="6dp"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_badge_pill"
-                android:clickable="true"
-                android:focusable="true"
-                android:foreground="@drawable/bg_ripple_pill_overlay"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="14dp">
-
-                <ImageView
-                    android:id="@+id/ivLockHeroIcon"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:contentDescription="Lock State Icon"
-                    android:src="@drawable/ic_tile_lock"
-                    app:tint="@color/sky_cyan" />
-
-                <TextView
-                    android:id="@+id/tvLockHeroStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="7dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Locked"
-                    android:textColor="@color/sky_cyan"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="6dp"
-                    android:text="•"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/tvAperturesSummary"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:text="All closed"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Compact 2x2 Vehicle Status Grid (72dp card height, 8dp gaps) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="14dp"
                 android:orientation="horizontal">
 
                 <LinearLayout
@@ -766,11 +649,15 @@
                 android:orientation="horizontal">
 
                 <LinearLayout
+                    android:id="@+id/cardStatVehicleStatus"
                     android:layout_width="0dp"
-                    android:layout_height="72dp"
+                    android:layout_height="76dp"
                     android:layout_marginEnd="5dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_navy_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="@drawable/bg_ripple_pill_overlay"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingHorizontal="12dp">
@@ -781,11 +668,13 @@
                         android:background="@drawable/bg_stat_icon_badge">
 
                         <ImageView
+                            android:id="@+id/ivStatVehicleStatusIcon"
                             android:layout_width="17dp"
                             android:layout_height="17dp"
                             android:layout_gravity="center"
-                            android:contentDescription="Tires"
-                            android:src="@drawable/ic_stat_tires" />
+                            android:contentDescription="Vehicle status"
+                            android:src="@drawable/ic_tile_lock"
+                            app:tint="@color/sky_cyan" />
                     </FrameLayout>
 
                     <LinearLayout
@@ -796,23 +685,23 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/tvStatTiresValue"
+                            android:id="@+id/tvStatVehicleStatusTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:ellipsize="end"
                             android:maxLines="1"
-                            android:text="All OK"
+                            android:text="Vehicle status"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp"
+                            android:textSize="14sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/tvStatTiresSub"
+                            android:id="@+id/tvStatVehicleStatusSub"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="Last drive"
+                            android:maxLines="2"
+                            android:text="Locked · All closed"
                             android:textColor="@color/text_secondary"
                             android:textSize="11sp" />
                     </LinearLayout>

@@ -100,6 +100,7 @@ class DashboardActivity : AppCompatActivity() {
     private var lastBannerFullMessage: String? = null
     private var lastHapticCommandRef: CommandUiState.CONFIRMED_SUCCESS? = null
     private var lastKnownOdometerKm: Double? = null
+    private var optimisticWindowLabel: String? = null
     private var delayedRefreshJob: kotlinx.coroutines.Job? = null
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -247,14 +248,11 @@ class DashboardActivity : AppCompatActivity() {
         }
         renderDriverBadge(latestSnapshot)
         binding.btnDefrost.setOnClickListener { submitVehicleCommand(VehicleCommand.DEFROST) }
-        binding.cardStatusPill.setOnClickListener {
-            startActivity(Intent(this, VehicleHealthActivity::class.java))
-        }
-        binding.tvHealthBadge.setOnClickListener {
-            startActivity(Intent(this, VehicleHealthActivity::class.java))
-        }
-        binding.tvOdometerSummary.setOnClickListener {
-            startActivity(Intent(this, TripsActivity::class.java))
+        binding.cardStatVehicleStatus.setOnClickListener {
+            val intent = Intent(this, VehicleHealthActivity::class.java).apply {
+                lastKnownOdometerKm?.let { putExtra("extra_odometer_km", it) }
+            }
+            startActivity(intent)
         }
         binding.cardStatusBanner.setOnClickListener {
             val full = lastBannerFullMessage
@@ -287,9 +285,7 @@ class DashboardActivity : AppCompatActivity() {
             binding.cardActionWindowsVent,
             binding.cardActionWindowsOpen,
             binding.cardActionWindowsClose,
-            binding.tvHealthBadge,
-            binding.tvOdometerSummary,
-            binding.cardStatusPill,
+            binding.cardStatVehicleStatus,
             binding.cardStatLocation,
             binding.cardBottomMapPill,
         )
@@ -645,17 +641,20 @@ class DashboardActivity : AppCompatActivity() {
 
             else -> base
         }
-        renderSnapshot(optimistic)
         when (command) {
+            VehicleCommand.CLOSE_WINDOWS, VehicleCommand.WINDOWS_UP -> {
+                optimisticWindowLabel = null
+            }
             VehicleCommand.VENT_WINDOWS, VehicleCommand.WINDOWS_DOWN -> {
-                binding.tvAperturesSummary.text = "Windows vented"
+                optimisticWindowLabel = "Windows vented"
                 binding.heroOverlayView.animateWindowsVent()
             }
             VehicleCommand.OPEN_WINDOWS -> {
-                binding.tvAperturesSummary.text = "Windows open"
+                optimisticWindowLabel = "Windows open"
             }
             else -> Unit
         }
+        renderSnapshot(optimistic)
     }
 
     private fun scheduleDelayedCachedRefresh() {
@@ -665,6 +664,7 @@ class DashboardActivity : AppCompatActivity() {
             runCatching {
                 app.telematicsRepository.getCachedStatus()
             }.onSuccess { cached ->
+                optimisticWindowLabel = null
                 renderSnapshot(cached)
             }
         }
@@ -687,25 +687,13 @@ class DashboardActivity : AppCompatActivity() {
         updateClimateButtonVisibility(snapshot)
 
         binding.tvNickname.text = snapshot.nickname.ifBlank { "Hyundai Tucson" }
-        binding.tvModelBadge.text = if (!snapshot.isCached) "Live" else "NX4"
-        binding.tvModelBadge.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (!snapshot.isCached) R.color.sky_cyan else R.color.text_secondary,
-            )
-        )
         renderDriverBadge(snapshot)
         refreshUpdatedSubtitle()
 
-        // Lock Hero & 2-Column Lock/Unlock Card Highlights
+        // 2-Column Lock/Unlock Card Highlights
         val locked = snapshot.doors.locked
         when (locked) {
             true -> {
-                binding.ivLockHeroIcon.setImageResource(R.drawable.ic_tile_lock)
-                binding.ivLockHeroIcon.setColorFilter(ContextCompat.getColor(this, R.color.sky_cyan))
-                binding.tvLockHeroStatus.text = "Locked"
-                binding.tvLockHeroStatus.setTextColor(ContextCompat.getColor(this, R.color.sky_cyan))
-
                 binding.cardActionLock.setBackgroundResource(R.drawable.bg_navy_card_active)
                 binding.ivActionLockIcon.setColorFilter(ContextCompat.getColor(this, R.color.sky_cyan))
                 binding.cardActionUnlock.setBackgroundResource(R.drawable.bg_navy_card)
@@ -713,11 +701,6 @@ class DashboardActivity : AppCompatActivity() {
             }
 
             false -> {
-                binding.ivLockHeroIcon.setImageResource(R.drawable.ic_tile_unlock)
-                binding.ivLockHeroIcon.setColorFilter(ContextCompat.getColor(this, R.color.status_unlocked))
-                binding.tvLockHeroStatus.text = "Unlocked"
-                binding.tvLockHeroStatus.setTextColor(ContextCompat.getColor(this, R.color.status_unlocked))
-
                 binding.cardActionLock.setBackgroundResource(R.drawable.bg_navy_card)
                 binding.ivActionLockIcon.setColorFilter(ContextCompat.getColor(this, R.color.text_primary))
                 binding.cardActionUnlock.setBackgroundResource(R.drawable.bg_navy_card_unlocked)
@@ -725,11 +708,6 @@ class DashboardActivity : AppCompatActivity() {
             }
 
             null -> {
-                binding.ivLockHeroIcon.setImageResource(R.drawable.ic_tile_lock)
-                binding.ivLockHeroIcon.setColorFilter(ContextCompat.getColor(this, R.color.text_secondary))
-                binding.tvLockHeroStatus.text = "Unknown"
-                binding.tvLockHeroStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-
                 binding.cardActionLock.setBackgroundResource(R.drawable.bg_navy_card)
                 binding.ivActionLockIcon.setColorFilter(ContextCompat.getColor(this, R.color.text_primary))
                 binding.cardActionUnlock.setBackgroundResource(R.drawable.bg_navy_card)
@@ -737,7 +715,7 @@ class DashboardActivity : AppCompatActivity() {
             }
         }
 
-        // Doors / Trunk / Hood / Windows aperture summary on status pill + window graphic sync
+        // Doors / Trunk / Hood / Windows aperture summary + window graphic sync
         val openList = collectOpenApertures(snapshot)
         val anyWindowOpen = snapshot.windows.frontLeftOpen == true ||
             snapshot.windows.frontRightOpen == true ||
@@ -745,49 +723,19 @@ class DashboardActivity : AppCompatActivity() {
             snapshot.windows.rearRightOpen == true
         binding.heroOverlayView.setWindowsOpenImmediate(anyWindowOpen)
 
-        binding.tvAperturesSummary.text = if (openList.isEmpty()) {
-            "All closed"
-        } else {
-            openList.joinToString(" • ")
-        }
-        binding.tvAperturesSummary.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (openList.isEmpty()) R.color.text_secondary else R.color.status_unlocked,
-            )
-        )
-        binding.cardStatusPill.setBackgroundResource(
-            if (locked == false || openList.isNotEmpty()) {
-                R.drawable.bg_navy_card_unlocked
-            } else {
-                R.drawable.bg_badge_pill
-            }
-        )
-
-        // Odometer header metric (tap for Trip History)
-        binding.tvOdometerSummary.text = snapshot.powertrain.odometerKm?.let {
-            String.format(Locale.US, "%,d km ›", it.roundToInt())
-        } ?: "-- km ›"
-
         // Track parked-since timestamp when engine is off
         parkingStore.updateFromSnapshot(snapshot)
 
-        // Diagnostics & Vehicle Health badge
+        // Diagnostics & Alerts
         val warnings = snapshot.diagnostics.activeWarnings(
             battery12VWarning = snapshot.battery12V.warning,
             tiresLowWarning = snapshot.tires.lowPressureWarning,
         )
-        if (warnings.isEmpty()) {
-            binding.tvHealthBadge.text = "All systems OK"
-            binding.tvHealthBadge.setTextColor(Color.parseColor("#22C55E"))
-        } else {
-            binding.tvHealthBadge.text = if (warnings.size == 1) "1 Alert" else "${warnings.size} Alerts"
-            binding.tvHealthBadge.setTextColor(ContextCompat.getColor(this, R.color.status_danger))
-            if (app.commandStateMachine.state.value is CommandUiState.IDLE &&
-                !intent.getBooleanExtra("preview_hud", false)
-            ) {
-                showBanner(warnings.first(), R.color.status_danger, showSpinner = false)
-            }
+        if (warnings.isNotEmpty() &&
+            app.commandStateMachine.state.value is CommandUiState.IDLE &&
+            !intent.getBooleanExtra("preview_hud", false)
+        ) {
+            showBanner(warnings.first(), R.color.status_danger, showSpinner = false)
         }
 
         // Card 1: Fuel
@@ -814,29 +762,62 @@ class DashboardActivity : AppCompatActivity() {
             else -> "Healthy"
         }
 
-        // Card 3: Tires (255 parked sentinel already filtered by TelemetryParser)
+        // Card 3: Unified Vehicle Status (Lock + Windows/Doors + Tire Pressure)
         val pressures = listOfNotNull(
             snapshot.tires.frontLeftBar,
             snapshot.tires.frontRightBar,
             snapshot.tires.rearLeftBar,
             snapshot.tires.rearRightBar,
         )
-        binding.tvStatTiresValue.text = when {
-            snapshot.tires.lowPressureWarning -> "Low warning"
-            pressures.isNotEmpty() -> String.format(Locale.US, "%.1f bar", pressures.average())
-            else -> "All OK"
+        val lockLabel = when (locked) {
+            true -> "Locked"
+            false -> "Unlocked"
+            null -> null
         }
-        binding.tvStatTiresValue.setTextColor(
+        val apertureLabel = optimisticWindowLabel ?: when {
+            openList.isEmpty() -> "All closed"
+            openList.size == 1 -> openList.first().removeSuffix(" open") + " open"
+            else -> "${openList.size} open"
+        }
+        val tireLabel = when {
+            snapshot.tires.lowPressureWarning -> "Low tire!"
+            pressures.isNotEmpty() -> String.format(Locale.US, "%.1f bar", pressures.average())
+            else -> null
+        }
+        binding.tvStatVehicleStatusSub.text = listOfNotNull(lockLabel, apertureLabel, tireLabel)
+            .joinToString(" · ")
+
+        val statusWarning = (locked == false) ||
+            openList.isNotEmpty() ||
+            optimisticWindowLabel != null ||
+            snapshot.tires.lowPressureWarning ||
+            warnings.isNotEmpty()
+        binding.cardStatVehicleStatus.setBackgroundResource(
+            if (statusWarning) R.drawable.bg_navy_card_unlocked else R.drawable.bg_navy_card
+        )
+        binding.ivStatVehicleStatusIcon.setImageResource(
+            if (locked == false) R.drawable.ic_tile_unlock else R.drawable.ic_tile_lock
+        )
+        binding.ivStatVehicleStatusIcon.setColorFilter(
             ContextCompat.getColor(
                 this,
-                if (snapshot.tires.lowPressureWarning) R.color.status_danger else R.color.text_primary,
+                when {
+                    warnings.isNotEmpty() || snapshot.tires.lowPressureWarning -> R.color.status_danger
+                    statusWarning -> R.color.status_unlocked
+                    else -> R.color.sky_cyan
+                },
             )
         )
-        binding.tvStatTiresSub.text = if (snapshot.tires.lowPressureWarning) {
-            "Check tires"
-        } else {
-            "Last drive"
-        }
+        binding.tvStatVehicleStatusSub.setTextColor(
+            ContextCompat.getColor(
+                this,
+                when {
+                    warnings.isNotEmpty() || snapshot.tires.lowPressureWarning -> R.color.status_danger
+                    statusWarning -> R.color.status_unlocked
+                    else -> R.color.text_secondary
+                },
+            )
+        )
 
         // Card 4: Location + Open-Meteo weather
         val lat = snapshot.location.latitude
