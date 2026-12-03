@@ -119,6 +119,46 @@ class TelemetryParser(
         val statusObj = statusInfo?.optJSONObject("vehicleStatus")
             ?: resMsg.optJSONObject("vehicleStatus")
 
+        val odoKeyRegex = Regex("^(total)?odometer(value)?|odo(value)?$", RegexOption.IGNORE_CASE)
+        fun scanOdometerRecursively(node: Any?): Double? {
+            when (node) {
+                is JSONObject -> {
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val child = node.opt(key)
+                        if (odoKeyRegex.matches(key)) {
+                            when (child) {
+                                is Number -> {
+                                    val d = child.toDouble()
+                                    if (!d.isNaN() && d > 0.0) return round1(d)
+                                }
+                                is String -> {
+                                    val d = child.trim().toDoubleOrNull()
+                                    if (d != null && d > 0.0) return round1(d)
+                                }
+                                is JSONObject -> {
+                                    val unit = child.optInt("unit", 1)
+                                    val valNum = child.optDouble("value").takeIf { !it.isNaN() && it > 0.0 }
+                                        ?: child.optString("value").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
+                                    if (valNum != null) {
+                                        return if (unit == 2 || unit == 3) round1(valNum * 1.60934) else round1(valNum)
+                                    }
+                                }
+                            }
+                        }
+                        scanOdometerRecursively(child)?.let { return it }
+                    }
+                }
+                is org.json.JSONArray -> {
+                    for (i in 0 until node.length()) {
+                        scanOdometerRecursively(node.opt(i))?.let { return it }
+                    }
+                }
+            }
+            return null
+        }
+
         return ccs2Odo
             ?: stateOdo
             ?: directDrivetrainOdo
@@ -126,6 +166,7 @@ class TelemetryParser(
             ?: readOdoNode(statusObj)
             ?: readOdoNode(resMsg)
             ?: readOdoNode(statusRoot)
+            ?: scanOdometerRecursively(statusRoot)
             ?: previousSnapshot?.powertrain?.odometerKm?.takeIf { it > 0.0 }
     }
 

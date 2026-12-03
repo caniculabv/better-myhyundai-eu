@@ -76,7 +76,7 @@ class VehicleHealthActivity : AppCompatActivity() {
         }
         binding.tvOdometerValue.text = effectiveOdo?.let {
             String.format(Locale.US, "%,d km", it.roundToInt())
-        } ?: "-- km"
+        } ?: "-- km (no odo in cache)"
 
         if (snap == null) {
             binding.tvDoorsHeadline.text = "--"
