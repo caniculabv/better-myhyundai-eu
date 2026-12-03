@@ -99,6 +99,8 @@ class DashboardActivity : AppCompatActivity() {
     private var lastMapPreviewKey: String? = null
     private var lastBannerFullMessage: String? = null
     private var lastHapticCommandRef: CommandUiState.CONFIRMED_SUCCESS? = null
+    private var lastKnownOdometerKm: Double? = null
+    private var delayedRefreshJob: kotlinx.coroutines.Job? = null
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -476,7 +478,8 @@ class DashboardActivity : AppCompatActivity() {
                                 }
                                 binding.root.performHapticFeedback(feedback)
                             }
-                            uiState.snapshot?.let { renderSnapshot(it) }
+                            applyOptimisticCommandSuccess(uiState.command, uiState.snapshot)
+                            scheduleDelayedCachedRefresh()
                             updateQuotaAndRefreshButton()
                         }
 
@@ -608,7 +611,78 @@ class DashboardActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderSnapshot(snapshot: VehicleSnapshot) {
+    private fun applyOptimisticCommandSuccess(
+        command: VehicleCommand,
+        commandSnapshot: VehicleSnapshot?,
+    ) {
+        val base = commandSnapshot ?: latestSnapshot ?: return
+        val optimistic = when (command) {
+            VehicleCommand.CLOSE_WINDOWS, VehicleCommand.WINDOWS_UP -> base.copy(
+                windows = base.windows.copy(
+                    frontLeftOpen = false,
+                    frontRightOpen = false,
+                    rearLeftOpen = false,
+                    rearRightOpen = false,
+                ),
+            )
+
+            VehicleCommand.VENT_WINDOWS, VehicleCommand.WINDOWS_DOWN, VehicleCommand.OPEN_WINDOWS -> base.copy(
+                windows = base.windows.copy(
+                    frontLeftOpen = true,
+                    frontRightOpen = true,
+                    rearLeftOpen = true,
+                    rearRightOpen = true,
+                ),
+            )
+
+            VehicleCommand.LOCK -> base.copy(
+                doors = base.doors.copy(locked = true),
+            )
+
+            VehicleCommand.UNLOCK -> base.copy(
+                doors = base.doors.copy(locked = false),
+            )
+
+            else -> base
+        }
+        renderSnapshot(optimistic)
+        when (command) {
+            VehicleCommand.VENT_WINDOWS, VehicleCommand.WINDOWS_DOWN -> {
+                binding.tvAperturesSummary.text = "Windows vented"
+                binding.heroOverlayView.animateWindowsVent()
+            }
+            VehicleCommand.OPEN_WINDOWS -> {
+                binding.tvAperturesSummary.text = "Windows open"
+            }
+            else -> Unit
+        }
+    }
+
+    private fun scheduleDelayedCachedRefresh() {
+        delayedRefreshJob?.cancel()
+        delayedRefreshJob = lifecycleScope.launch {
+            delay(8_000L)
+            runCatching {
+                app.telematicsRepository.getCachedStatus()
+            }.onSuccess { cached ->
+                renderSnapshot(cached)
+            }
+        }
+    }
+
+    private fun renderSnapshot(rawSnapshot: VehicleSnapshot) {
+        val incomingOdo = rawSnapshot.powertrain.odometerKm?.takeIf { it > 0.0 }
+        val preservedOdo = incomingOdo
+            ?: lastKnownOdometerKm
+            ?: latestSnapshot?.powertrain?.odometerKm?.takeIf { it > 0.0 }
+        if (preservedOdo != null) {
+            lastKnownOdometerKm = preservedOdo
+        }
+        val snapshot = if (preservedOdo != null && incomingOdo == null) {
+            rawSnapshot.copy(powertrain = rawSnapshot.powertrain.copy(odometerKm = preservedOdo))
+        } else {
+            rawSnapshot
+        }
         latestSnapshot = snapshot
         updateClimateButtonVisibility(snapshot)
 
