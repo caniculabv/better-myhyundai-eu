@@ -1067,11 +1067,7 @@ class DirectEuApiClient(
 
         for (attempt in 0..1) {
             val cleanControlToken = controlToken?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotEmpty() }
-            val authHeaderValue = if (useCcs2ControlHeaders && cleanControlToken != null) {
-                "Bearer $cleanControlToken"
-            } else {
-                "Bearer ${token.removePrefix("Bearer ").trim()}"
-            }
+            val authHeaderValue = "Bearer ${token.removePrefix("Bearer ").trim()}"
             val reqBuilder = Request.Builder()
                 .url("$spaBaseUrl$path")
                 .header("Authorization", authHeaderValue)
@@ -1111,7 +1107,7 @@ class DirectEuApiClient(
                     handleSpaResponse(resp.code, raw)
                 }
             } catch (_: AuthenticationException) {
-                if (attempt == 1 || (useCcs2ControlHeaders && cleanControlToken != null)) {
+                if (attempt == 1) {
                     throw AuthenticationException("Session or control token rejected (HTTP 401).")
                 }
                 token = oAuthManager.getValidAccessToken(forceRefresh = true, failedToken = token)
