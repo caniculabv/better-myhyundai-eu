@@ -423,6 +423,7 @@ class DashboardActivity : AppCompatActivity() {
             )
             return
         }
+        setActionButtonsEnabled(false)
         app.commandStateMachine.submitCommand(command, authorizer)
     }
 

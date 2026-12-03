@@ -300,6 +300,18 @@ class CommandStateMachine(
                 userMessage = authErr.message ?: "Authentication failed.",
                 retryable = false,
             )
+        } catch (err: ApiResponseException) {
+            val isDuplicate = err.resCode == "4004"
+            emitFailureAndReset(
+                command = command,
+                code = err.resCode ?: "API_ERROR",
+                userMessage = if (isDuplicate) {
+                    "Previous command still running on car (4004) — wait 30s and retry."
+                } else {
+                    err.message ?: "Command failed."
+                },
+                retryable = !isDuplicate,
+            )
         } catch (err: Exception) {
             emitFailureAndReset(
                 command = command,
