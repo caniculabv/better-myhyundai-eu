@@ -671,12 +671,18 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun renderSnapshot(rawSnapshot: VehicleSnapshot) {
+        val prefs = getSharedPreferences("vehicle_health_prefs", MODE_PRIVATE)
+        val savedOdo = prefs.getFloat("last_odometer_km", -1f).toDouble().takeIf { it > 0.0 }
         val incomingOdo = rawSnapshot.powertrain.odometerKm?.takeIf { it > 0.0 }
         val preservedOdo = incomingOdo
             ?: lastKnownOdometerKm
             ?: latestSnapshot?.powertrain?.odometerKm?.takeIf { it > 0.0 }
+            ?: savedOdo
         if (preservedOdo != null) {
             lastKnownOdometerKm = preservedOdo
+            if (incomingOdo != null) {
+                prefs.edit().putFloat("last_odometer_km", incomingOdo.toFloat()).apply()
+            }
         }
         val snapshot = if (preservedOdo != null && incomingOdo == null) {
             rawSnapshot.copy(powertrain = rawSnapshot.powertrain.copy(odometerKm = preservedOdo))

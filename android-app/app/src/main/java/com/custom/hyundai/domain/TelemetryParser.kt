@@ -36,6 +36,13 @@ class TelemetryParser(
         val parkedCoord = parkedLocationRoot?.optJSONObject("resMsg") ?: parkedLocationRoot
         val driverProfile = parseDriverProfile(resMsg, ccs2Vehicle, valetOrProfileRoot)
 
+        val resolvedOdometerKm = extractOdometerKm(
+            statusRoot = statusRoot,
+            resMsg = resMsg,
+            ccs2Vehicle = ccs2Vehicle,
+            previousSnapshot = previousSnapshot,
+        )
+
         return if (ccs2Vehicle != null) {
             parseCcs2Vehicle(
                 vehicleId = vehicleId,
@@ -46,6 +53,7 @@ class TelemetryParser(
                 fetchedIso = fetchedIso,
                 isCached = isCached,
                 driverProfile = driverProfile,
+                resolvedOdometerKm = resolvedOdometerKm,
             )
         } else {
             val statusInfo = resMsg.optJSONObject("vehicleStatusInfo")
@@ -65,15 +73,56 @@ class TelemetryParser(
                 nickname = nickname,
                 status = statusObj,
                 odometerObj = odometerObj,
-                odometerDirectKm = odometerDirect,
+                odometerDirectKm = resolvedOdometerKm ?: odometerDirect,
                 vehicleLocationObj = vehicleLocObj,
                 parkedCoord = parkedCoord,
                 previousSnapshot = previousSnapshot,
                 fetchedIso = fetchedIso,
                 isCached = isCached,
                 driverProfile = driverProfile,
+                resolvedOdometerKm = resolvedOdometerKm,
             )
         }
+    }
+
+    private fun extractOdometerKm(
+        statusRoot: JSONObject,
+        resMsg: JSONObject,
+        ccs2Vehicle: JSONObject?,
+        previousSnapshot: VehicleSnapshot?,
+    ): Double? {
+        fun readOdoNode(obj: JSONObject?): Double? {
+            if (obj == null) return null
+            val odoObj = obj.optJSONObject("odometer")
+            if (odoObj != null) {
+                val unit = odoObj.optInt("unit", 1)
+                val valNum = odoObj.optDouble("value").takeIf { !it.isNaN() && it > 0.0 }
+                if (valNum != null) {
+                    return if (unit == 2 || unit == 3) round1(valNum * 1.60934) else round1(valNum)
+                }
+            }
+            return obj.optDouble("odometer").takeIf { !it.isNaN() && it > 0.0 }?.let { round1(it) }
+        }
+
+        val ccs2Odo = ccs2Vehicle?.optJSONObject("Drivetrain")?.optDouble("Odometer")
+            ?.takeIf { !it.isNaN() && it > 0.0 }?.let { round1(it) }
+        val stateOdo = resMsg.optJSONObject("state")?.optJSONObject("Vehicle")
+            ?.optJSONObject("Drivetrain")?.optDouble("Odometer")
+            ?.takeIf { !it.isNaN() && it > 0.0 }?.let { round1(it) }
+        val directDrivetrainOdo = resMsg.optJSONObject("Drivetrain")?.optDouble("Odometer")
+            ?.takeIf { !it.isNaN() && it > 0.0 }?.let { round1(it) }
+        val statusInfo = resMsg.optJSONObject("vehicleStatusInfo")
+        val statusObj = statusInfo?.optJSONObject("vehicleStatus")
+            ?: resMsg.optJSONObject("vehicleStatus")
+
+        return ccs2Odo
+            ?: stateOdo
+            ?: directDrivetrainOdo
+            ?: readOdoNode(statusInfo)
+            ?: readOdoNode(statusObj)
+            ?: readOdoNode(resMsg)
+            ?: readOdoNode(statusRoot)
+            ?: previousSnapshot?.powertrain?.odometerKm?.takeIf { it > 0.0 }
     }
 
     private fun parseCcs2Vehicle(
@@ -85,6 +134,7 @@ class TelemetryParser(
         fetchedIso: String,
         isCached: Boolean,
         driverProfile: DriverProfileStatus,
+        resolvedOdometerKm: Double?,
     ): VehicleSnapshot {
         val lastUpdatedIso = parseTimestampUtc(v.optString("Date").ifBlank { null })
 
@@ -126,7 +176,8 @@ class TelemetryParser(
         val cleanRange = rawRange?.takeIf { it in 0.0..4094.0 }?.let {
             if (dteUnit == 2 || dteUnit == 3) round1(it * 1.60934) else round1(it)
         }
-        val odometer = drivetrain?.optDouble("Odometer")?.takeIf { !it.isNaN() }?.let { round1(it) }
+        val odometer = resolvedOdometerKm
+            ?: drivetrain?.optDouble("Odometer")?.takeIf { !it.isNaN() && it > 0.0 }?.let { round1(it) }
         val fuelLevel = fuelSystem?.optDouble("FuelLevel")?.takeIf { !it.isNaN() && it in 0.0..100.0 }
         val evSoc = v.optJSONObject("Green")
             ?.optJSONObject("BatteryManagement")
@@ -269,6 +320,7 @@ class TelemetryParser(
         fetchedIso: String,
         isCached: Boolean,
         driverProfile: DriverProfileStatus,
+        resolvedOdometerKm: Double?,
     ): VehicleSnapshot {
         val lastUpdatedIso = parseTimestampUtc(
             raw = status.optString("time").ifBlank { null },
@@ -315,7 +367,7 @@ class TelemetryParser(
             fuelLevelPercent = fuelLevel,
             fuelRangeKm = dteVal,
             evBatteryPercent = evSoc,
-            odometerKm = odoVal,
+            odometerKm = resolvedOdometerKm ?: odoVal?.takeIf { it > 0.0 },
         )
 
         val batSoc = status.optJSONObject("battery")?.optInt("batSoc", -1)?.takeIf { it in 0..100 }

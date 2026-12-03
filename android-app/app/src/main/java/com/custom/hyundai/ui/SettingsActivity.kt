@@ -160,7 +160,6 @@ class SettingsActivity : AppCompatActivity() {
         refreshAutoLockBtView()
         refreshHeroPhotoViews()
         refreshDriverProfileViews()
-        refreshCcncOtaViews()
         applyAutoLockDetailsVisibility(binding.switchAutoLock.isChecked)
         applyClimateControlsVisibility(creds.isClimateControlsVisible())
 
@@ -196,7 +195,7 @@ class SettingsActivity : AppCompatActivity() {
             binding.tilPin.hint = "4-Digit Bluelink PIN (Encrypted)"
         }
 
-        val showAdvanced = !creds.hasRefreshToken() || creds.isAdvancedSettingsMode()
+        val showAdvanced = creds.isAdvancedSettingsMode()
         binding.toggleSettingsMode.check(
             if (showAdvanced) R.id.btnModeAdvanced else R.id.btnModeSimple
         )
@@ -207,9 +206,12 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun applyModeVisibility(advanced: Boolean) {
         val advVis = if (advanced) View.VISIBLE else View.GONE
-        binding.cardAccountAuth.visibility = advVis
+        binding.authAdvancedGroup.visibility = advVis
+        binding.cardVehiclePhoto.visibility = advVis
+        binding.cardValetAlerts.visibility = advVis
         binding.cardVehicleIdentity.visibility = advVis
         binding.cardAdvancedBackend.visibility = advVis
+        binding.cardCcncOta.visibility = View.GONE
     }
 
     private fun applyAutoLockDetailsVisibility(enabled: Boolean) {
