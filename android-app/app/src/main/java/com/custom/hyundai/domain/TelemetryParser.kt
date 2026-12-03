@@ -119,7 +119,6 @@ class TelemetryParser(
         val statusObj = statusInfo?.optJSONObject("vehicleStatus")
             ?: resMsg.optJSONObject("vehicleStatus")
 
-        val odoKeyRegex = Regex("^(total)?odometer(value)?|odo(value)?$", RegexOption.IGNORE_CASE)
         fun scanOdometerRecursively(node: Any?): Double? {
             when (node) {
                 is JSONObject -> {
@@ -127,7 +126,7 @@ class TelemetryParser(
                     while (keys.hasNext()) {
                         val key = keys.next()
                         val child = node.opt(key)
-                        if (odoKeyRegex.matches(key)) {
+                        if (key.contains("odo", ignoreCase = true)) {
                             when (child) {
                                 is Number -> {
                                     val d = child.toDouble()

@@ -77,7 +77,7 @@ class VehicleHealthActivity : AppCompatActivity() {
             prefs.edit().putFloat("last_odometer_km", effectiveOdo.toFloat()).apply()
             binding.tvOdometerValue.text = String.format(Locale.US, "%,d km", effectiveOdo.roundToInt())
         } else {
-            binding.tvOdometerValue.text = "-- km (fetching...)"
+            binding.tvOdometerValue.text = "-- km"
             lifecycleScope.launch {
                 runCatching {
                     app.telematicsRepository.fetchFallbackOdometerKm()
@@ -85,12 +85,7 @@ class VehicleHealthActivity : AppCompatActivity() {
                     if (fetched != null && fetched > 0.0) {
                         prefs.edit().putFloat("last_odometer_km", fetched.toFloat()).apply()
                         binding.tvOdometerValue.text = String.format(Locale.US, "%,d km", fetched.roundToInt())
-                    } else {
-                        binding.tvOdometerValue.text = "-- km (not in SPA/trip)"
                     }
-                }.onFailure { err ->
-                    val tag = (err.message ?: err::class.java.simpleName).take(24)
-                    binding.tvOdometerValue.text = "-- km ($tag)"
                 }
             }
         }
