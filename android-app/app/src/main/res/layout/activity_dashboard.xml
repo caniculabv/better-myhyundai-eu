@@ -178,7 +178,8 @@
                 <LinearLayout
                     android:id="@+id/cardStatusBanner"
                     android:layout_width="wrap_content"
-                    android:layout_height="30dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="30dp"
                     android:layout_gravity="bottom|center_horizontal"
                     android:layout_marginBottom="4dp"
                     android:background="@drawable/bg_hud_pill"
@@ -189,6 +190,7 @@
                     android:maxWidth="340dp"
                     android:orientation="horizontal"
                     android:paddingHorizontal="12dp"
+                    android:paddingVertical="4dp"
                     android:visibility="gone">
 
                     <ProgressBar
@@ -213,7 +215,7 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
-                        android:maxLines="1"
+                        android:maxLines="3"
                         android:textColor="@color/sky_cyan"
                         android:textSize="12sp" />
                 </LinearLayout>
