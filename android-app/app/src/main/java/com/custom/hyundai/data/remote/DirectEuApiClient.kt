@@ -855,34 +855,74 @@ class DirectEuApiClient(
         return snapshot.copy(powertrain = snapshot.powertrain.copy(odometerKm = preserved))
     }
 
+    override suspend fun fetchFallbackOdometerKm(vehicleId: String?): Double? =
+        withContext(Dispatchers.IO) {
+            val targetId = resolveVehicleId(vehicleId)
+            val ccs2Support = credentialStore.getCcuCcs2Support()
+            val forceLegacy = credentialStore.isForceLegacySpa()
+            val odo = resolveFallbackOdometerKm(targetId, ccs2Support, forceLegacy)
+            if (odo != null && odo > 0.0) {
+                snapshotCache.readSync()?.let { cached ->
+                    if ((cached.powertrain.odometerKm ?: 0.0) <= 0.0) {
+                        snapshotCache.write(cached.copy(powertrain = cached.powertrain.copy(odometerKm = odo)))
+                    }
+                }
+            }
+            odo
+        }
+
     private suspend fun resolveFallbackOdometerKm(
         targetId: String,
         ccs2Support: Int,
         forceLegacy: Boolean,
     ): Double? {
-        fun extractOdoFromJson(obj: JSONObject?): Double? {
-            if (obj == null) return null
-            val odoNode = obj.optJSONObject("odometer")
-            if (odoNode != null) {
-                val unit = odoNode.optInt("unit", 1)
-                val valNum = odoNode.optDouble("value").takeIf { !it.isNaN() && it > 0.0 }
-                    ?: odoNode.optString("value").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
-                if (valNum != null) {
-                    return if (unit == 2 || unit == 3) valNum * 1.60934 else valNum
+        val odoKeyRegex = Regex("^(total)?odometer(value)?|odo(value)?|endodometer|totalmileage|mileage$", RegexOption.IGNORE_CASE)
+        fun extractOdoFromJson(node: Any?): Double? {
+            when (node) {
+                is JSONObject -> {
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val child = node.opt(key)
+                        if (odoKeyRegex.matches(key)) {
+                            when (child) {
+                                is Number -> {
+                                    val d = child.toDouble()
+                                    if (!d.isNaN() && d > 0.0) return d
+                                }
+                                is String -> {
+                                    val d = child.trim().toDoubleOrNull()
+                                    if (d != null && d > 0.0) return d
+                                }
+                                is JSONObject -> {
+                                    val unit = child.optInt("unit", 1)
+                                    val valNum = child.optDouble("value").takeIf { !it.isNaN() && it > 0.0 }
+                                        ?: child.optString("value").trim().toDoubleOrNull()?.takeIf { it > 0.0 }
+                                    if (valNum != null) {
+                                        return if (unit == 2 || unit == 3) valNum * 1.60934 else valNum
+                                    }
+                                }
+                            }
+                        }
+                        extractOdoFromJson(child)?.let { return it }
+                    }
                 }
-            }
-            for (key in listOf("odometer", "endOdometer", "totalOdometer", "mileage", "totalMileage")) {
-                val d = obj.optDouble(key).takeIf { !it.isNaN() && it > 0.0 }
-                    ?: obj.optString(key).trim().toDoubleOrNull()?.takeIf { it > 0.0 }
-                if (d != null) return d
-            }
-            for (nestedKey in listOf("vehicleDetails", "detailInfo", "vehicleStatus")) {
-                extractOdoFromJson(obj.optJSONObject(nestedKey))?.let { return it }
+                is JSONArray -> {
+                    for (i in 0 until node.length()) {
+                        extractOdoFromJson(node.opt(i))?.let { return it }
+                    }
+                }
             }
             return null
         }
 
-        // 1. Check /api/v1/spa/vehicles list entry
+        // 1. Check GET /api/v2/spa/vehicles/{id}/status
+        runCatching {
+            val statusRoot = executeSpaGet("/api/v2/spa/vehicles/$targetId/status", ccs2Support = ccs2Support)
+            extractOdoFromJson(statusRoot)?.let { return it }
+        }
+
+        // 2. Check GET /api/v1/spa/vehicles list entry
         runCatching {
             val root = executeSpaGet("/api/v1/spa/vehicles", ccs2Support = null)
             val resMsg = root.optJSONObject("resMsg") ?: root
@@ -897,37 +937,25 @@ class DirectEuApiClient(
             }
         }
 
-        // 2. Check latest drivinghistory / tripinfo entry for current month
+        // 3. Check latest drivinghistory / tripinfo entry for current month
         return runCatching {
             val nowYm = java.time.YearMonth.now(clock)
             val ymStr = "%04d%02d".format(nowYm.year, nowYm.monthValue)
             val body = JSONObject()
-                .put("setTripLatestDate", "")
-                .put("setTripCount", 10)
-                .put("setTripDay", "")
                 .put("tripPeriodType", 0)
-                .put("periodTarget", ymStr)
+                .put("setTripMonth", ymStr)
                 .toString()
-            val path = if (!forceLegacy && ccs2Support != 0) {
+            val primaryPath = if (!forceLegacy && ccs2Support != 0) {
                 "/api/v1/spa/vehicles/$targetId/ccs2/drivinghistory"
             } else {
                 "/api/v1/spa/vehicles/$targetId/tripinfo"
             }
-            val root = executeSpaRequest("POST", path, ccs2Support = ccs2Support, jsonBody = body)
-            val resMsg = root.optJSONObject("resMsg") ?: root
-            val arr = resMsg.optJSONArray("tripinfo")
-                ?: resMsg.optJSONArray("drivingHistory")
-                ?: resMsg.optJSONArray("tripInfo")
-            var best: Double? = extractOdoFromJson(resMsg)
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val odo = extractOdoFromJson(arr.optJSONObject(i))
-                    if (odo != null && (best == null || odo > best)) {
-                        best = odo
-                    }
-                }
+            val root = try {
+                executeSpaRequest("POST", primaryPath, ccs2Support = ccs2Support, jsonBody = body)
+            } catch (_: ApiResponseException) {
+                executeSpaRequest("POST", "/api/v1/spa/vehicles/$targetId/tripinfo", ccs2Support = ccs2Support, jsonBody = body)
             }
-            best
+            extractOdoFromJson(root)
         }.getOrNull()
     }
 

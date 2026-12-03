@@ -44,12 +44,29 @@ class SnapshotCache(
 
     fun writeSync(snapshot: VehicleSnapshot) {
         synchronized(lock) {
+            val effectiveSnapshot = if ((snapshot.powertrain.odometerKm ?: 0.0) <= 0.0) {
+                val existingOdo = if (cacheFile.exists()) {
+                    runCatching {
+                        val raw = cacheFile.readText(Charsets.UTF_8)
+                        if (raw.isBlank()) null else json.decodeFromString<VehicleSnapshot>(raw)
+                    }.getOrNull()?.powertrain?.odometerKm?.takeIf { it > 0.0 }
+                } else {
+                    null
+                }
+                if (existingOdo != null) {
+                    snapshot.copy(powertrain = snapshot.powertrain.copy(odometerKm = existingOdo))
+                } else {
+                    snapshot
+                }
+            } else {
+                snapshot
+            }
             val parent = cacheFile.parentFile
             if (parent != null && !parent.exists()) {
                 parent.mkdirs()
             }
             val tmpFile = File(parent, "${cacheFile.name}.tmp")
-            val encoded = json.encodeToString(snapshot)
+            val encoded = json.encodeToString(effectiveSnapshot)
             try {
                 FileOutputStream(tmpFile).use { fos ->
                     fos.write(encoded.toByteArray(Charsets.UTF_8))

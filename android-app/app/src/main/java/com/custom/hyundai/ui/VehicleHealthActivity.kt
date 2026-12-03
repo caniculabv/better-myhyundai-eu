@@ -11,10 +11,12 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
 import com.custom.hyundai.BetterHyundaiApp
 import com.custom.hyundai.R
 import com.custom.hyundai.databinding.ActivityVehicleHealthBinding
 import com.custom.hyundai.v2.RoutineActionReceiver
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -73,10 +75,25 @@ class VehicleHealthActivity : AppCompatActivity() {
         val effectiveOdo = snapOdo ?: extraOdo ?: savedOdo
         if (effectiveOdo != null) {
             prefs.edit().putFloat("last_odometer_km", effectiveOdo.toFloat()).apply()
+            binding.tvOdometerValue.text = String.format(Locale.US, "%,d km", effectiveOdo.roundToInt())
+        } else {
+            binding.tvOdometerValue.text = "-- km (fetching...)"
+            lifecycleScope.launch {
+                runCatching {
+                    app.telematicsRepository.fetchFallbackOdometerKm()
+                }.onSuccess { fetched ->
+                    if (fetched != null && fetched > 0.0) {
+                        prefs.edit().putFloat("last_odometer_km", fetched.toFloat()).apply()
+                        binding.tvOdometerValue.text = String.format(Locale.US, "%,d km", fetched.roundToInt())
+                    } else {
+                        binding.tvOdometerValue.text = "-- km (not in SPA/trip)"
+                    }
+                }.onFailure { err ->
+                    val tag = (err.message ?: err::class.java.simpleName).take(24)
+                    binding.tvOdometerValue.text = "-- km ($tag)"
+                }
+            }
         }
-        binding.tvOdometerValue.text = effectiveOdo?.let {
-            String.format(Locale.US, "%,d km", it.roundToInt())
-        } ?: "-- km (no odo in cache)"
 
         if (snap == null) {
             binding.tvDoorsHeadline.text = "--"

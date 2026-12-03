@@ -60,4 +60,6 @@ interface TelematicsRepository {
         vehicleId: String? = null,
     ): String
     suspend fun pollCommandStatus(actionId: String, vehicleId: String? = null): CommandPollResult
+
+    suspend fun fetchFallbackOdometerKm(vehicleId: String? = null): Double? = null
 }
